@@ -311,6 +311,19 @@ impl App {
             w::segmented(ui, &mut self.cfg.kdf, &[(KdfLevel::Strong, "Strong"), (KdfLevel::Paranoid, "Paranoid")]);
         });
         ui.label(theme::caption(self.cfg.kdf.label()));
+        ui.add_space(2.0);
+        w::labeled(ui, "Auto-lock", |ui| {
+            let text = self.form.autolock.map(crate::config::autolock_label).unwrap_or_else(|| "Choose...".into());
+            egui::ComboBox::from_id_salt("create_autolock").selected_text(text).width(170.0).show_ui(ui, |ui| {
+                for m in crate::config::AUTOLOCK_MINUTES {
+                    ui.selectable_value(&mut self.form.autolock, Some(m), crate::config::autolock_label(m));
+                }
+            });
+        });
+        match self.form.autolock {
+            Some(m) => ui.label(theme::caption(crate::config::autolock_hint(m))),
+            None => ui.label(theme::caption("Choose one. You can change it later in Settings.")),
+        };
         if platform::can_remember_secret_key() {
             ui.add_space(2.0);
             w::pref_toggle(ui, "Remember the Secret Key on this PC", "Protected by Windows. You can still use the Emergency Kit elsewhere.", &mut self.form.remember);

@@ -101,6 +101,26 @@ pub struct Config {
     pub browser_connected: bool,
 }
 
+/// Auto-lock choices, in minutes. `0` means "on restart": no idle timer, so the vault stays
+/// unlocked until Magellan is closed (the vault only ever lives in memory).
+pub const AUTOLOCK_MINUTES: [u32; 8] = [1, 2, 5, 10, 15, 30, 60, 0];
+
+pub fn autolock_label(minutes: u32) -> String {
+    if minutes == 0 {
+        "On restart".into()
+    } else {
+        format!("{minutes} min")
+    }
+}
+
+pub fn autolock_hint(minutes: u32) -> &'static str {
+    if minutes == 0 {
+        "Never locks on its own: stays unlocked until Magellan is closed or this PC restarts. Anyone using this PC while you are away could open your vault."
+    } else {
+        "Locks after this long without activity in the Magellan window."
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -112,7 +132,7 @@ impl Default for Config {
             username: String::new(),
             secret_key_blob: None,
             autolock_minutes: 5,
-            lock_on_minimize: true,
+            lock_on_minimize: false,
             close_to_tray: true,
             clipboard_clear_secs: 20,
             hide_from_capture: true,
@@ -150,5 +170,30 @@ impl Config {
 
     pub fn vault_file(&self) -> PathBuf {
         self.vault_path.clone().unwrap_or_else(|| data_dir().join("vault.mgv"))
+    }
+}
+
+#[cfg(test)]
+mod autolock_tests {
+    use super::*;
+
+    #[test]
+    fn on_restart_is_offered_and_means_no_idle_timer() {
+        assert!(AUTOLOCK_MINUTES.contains(&0));
+        assert_eq!(autolock_label(0), "On restart");
+        assert_eq!(autolock_label(5), "5 min");
+        assert!(autolock_hint(0).contains("Anyone using this PC"), "the risk must be spelled out");
+        assert!(!autolock_hint(5).contains("Anyone"));
+    }
+
+    #[test]
+    fn minimizing_does_not_lock_by_default() {
+        assert!(!Config::default().lock_on_minimize);
+    }
+
+    #[test]
+    fn default_still_locks_after_a_few_minutes() {
+        assert!(AUTOLOCK_MINUTES.contains(&Config::default().autolock_minutes));
+        assert!(Config::default().autolock_minutes > 0);
     }
 }

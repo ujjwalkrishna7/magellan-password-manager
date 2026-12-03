@@ -7,6 +7,19 @@ vaults and upgrades them; it never silently opens a vault written by a newer for
 The version lives in one place - `[workspace.package]` in `Cargo.toml` - and is stamped into the app,
 the installer and the browser extension by `scripts/bump-version.ps1`.
 
+## [0.4.1]
+
+### Added
+- **Auto-lock "On restart".** A new choice next to the timed ones: Magellan never locks on its own and stays
+  unlocked until it is closed or the PC restarts (the vault only ever lives in memory). Settings shows a
+  warning while it is selected.
+- **Auto-lock is set when you create a vault.** The create screen has an Auto-lock picker, preset to
+  "On restart", and a vault cannot be created without a choice. It can be changed later in Settings.
+
+### Changed
+- **"Lock when the window is minimized" is now off by default** for new installs (it used to lock the vault the
+  moment the window was minimized). Existing installs keep their current setting.
+
 ## [0.4.0]
 
 ### Added

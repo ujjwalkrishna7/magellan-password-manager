@@ -1178,16 +1178,19 @@ impl App {
         });
         w::card_titled(ui, Some(Icon::Lock), "Privacy & locking", |ui| {
             ui.spacing_mut().item_spacing.y = theme::S8;
-            let mins = [1u32, 2, 5, 10, 15, 30, 60];
-            w::pref_row(ui, "Auto-lock after", "Locks when you have been away this long.", |ui| {
-                egui::ComboBox::from_id_salt("autolock").selected_text(format!("{} min", self.cfg.autolock_minutes)).width(110.0).show_ui(ui, |ui| {
-                    for m in mins {
-                        changed |= ui.selectable_value(&mut self.cfg.autolock_minutes, m, format!("{m} min")).changed();
+            let idle = self.cfg.autolock_minutes;
+            w::pref_row(ui, "Auto-lock after", if idle == 0 { "Stays unlocked until Magellan is closed." } else { "Locks after this long without activity." }, |ui| {
+                egui::ComboBox::from_id_salt("autolock").selected_text(crate::config::autolock_label(self.cfg.autolock_minutes)).width(120.0).show_ui(ui, |ui| {
+                    for m in crate::config::AUTOLOCK_MINUTES {
+                        changed |= ui.selectable_value(&mut self.cfg.autolock_minutes, m, crate::config::autolock_label(m)).changed();
                     }
                 });
             });
+            if idle == 0 {
+                w::inline_message(ui, Tone::Warn, crate::config::autolock_hint(0));
+            }
             w::divider(ui);
-            changed |= w::pref_toggle(ui, "Lock when the window is minimized", "", &mut self.cfg.lock_on_minimize);
+            changed |= w::pref_toggle(ui, "Lock when the window is minimized", "Minimizing Magellan locks the vault right away.", &mut self.cfg.lock_on_minimize);
             w::divider(ui);
             changed |= w::pref_toggle(ui, "Keep running in the system tray", "Closing the window hides Magellan instead of quitting, so browser autofill keeps working.", &mut self.cfg.close_to_tray);
             w::divider(ui);

@@ -61,6 +61,9 @@ pub struct LockForm {
     pub remember: bool,
     pub error: Option<String>,
     pub kit_ack: bool,
+    /// Auto-lock chosen while creating a vault (minutes, 0 = on restart). Starts on "On restart";
+    /// `None` (never set by the UI now) would make creation ask for a choice.
+    pub autolock: Option<u32>,
 }
 
 impl LockForm {
@@ -313,7 +316,7 @@ impl App {
         theme::set_reduce_motion(cfg.reduce_motion);
         *shared.repaint.lock().unwrap() = Some(cc.egui_ctx.clone());
         let screen = if cfg.vault_file().exists() { Screen::Unlock } else { Screen::Welcome };
-        let mut form = LockForm { username: cfg.username.clone(), remember: platform::can_remember_secret_key(), ..Default::default() };
+        let mut form = LockForm { username: cfg.username.clone(), remember: platform::can_remember_secret_key(), autolock: Some(0), ..Default::default() };
         if cfg.secret_key_blob.is_none() && platform::can_remember_secret_key() {
             form.remember = true;
         }
@@ -480,6 +483,11 @@ impl App {
             self.form.error = Some("Passwords do not match.".into());
             return;
         }
+        let Some(autolock) = self.form.autolock else {
+            self.form.error = Some("Choose when Magellan should lock itself.".into());
+            return;
+        };
+        self.cfg.autolock_minutes = autolock; // saved with the rest of the config once the vault exists
         let path = self.cfg.vault_file();
         let kdf = self.cfg.kdf.params();
         let device = self.cfg.device_id.clone();
