@@ -81,7 +81,7 @@ jobs:
           ($body + $footer) | Set-Content release-notes.md -Encoding utf8
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/Magellan-Setup-*.exe
