@@ -56,9 +56,9 @@ function Invoke-Native([scriptblock]$Cmd, [string]$What) {
 
 if (-not $SkipBuild) {
     if (-not $SkipTests) {
-        Invoke-Native { cargo test --workspace } 'tests'
+        Invoke-Native { cargo test --workspace --locked } 'tests'
     }
-    Invoke-Native { cargo build --release -p magellan -p magellan-host } 'release build'
+    Invoke-Native { cargo build --release --locked -p magellan -p magellan-host } 'release build'
 }
 foreach ($f in 'magellan.exe', 'magellan-host.exe') {
     if (-not (Test-Path (Join-Path $root "target\release\$f"))) { throw "target\release\$f is missing" }

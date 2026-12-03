@@ -21,7 +21,11 @@ AppId={{{#AppGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Magellan
+AppPublisher=Ujjwal Krishna
+AppPublisherURL=https://github.com/ujjwalkrishna7/magellan-password-manager
+AppSupportURL=https://github.com/ujjwalkrishna7/magellan-password-manager/issues
+AppUpdatesURL=https://github.com/ujjwalkrishna7/magellan-password-manager/releases
+AppCopyright=Copyright (c) 2026 Ujjwal Krishna and Magellan contributors (MIT OR Apache-2.0)
 VersionInfoVersion={#AppVersionNumeric}
 VersionInfoProductVersion={#AppVersionNumeric}
 VersionInfoProductName={#AppName}
@@ -62,6 +66,9 @@ Source: "{#SourceDir}\magellan-host.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"

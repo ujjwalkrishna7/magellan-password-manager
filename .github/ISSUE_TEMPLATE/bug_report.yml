@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Magellan does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste passwords, Secret Keys, vault files or sync files here.**
+        If you found a *security* problem, stop and use the private route in
+        [SECURITY.md](https://github.com/ujjwalkrishna7/magellan-password-manager/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Magellan version
+      description: Run `magellan.exe --version`, or read it on the unlock screen.
+      placeholder: "0.2.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop app
+        - Browser extension / autofill
+        - Passkeys
+        - Sync
+        - Import / export
+        - Installer / upgrade
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Windows version and browser
+      placeholder: "Windows 11 23H2, Chrome 130"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots (with secrets blurred) are welcome.

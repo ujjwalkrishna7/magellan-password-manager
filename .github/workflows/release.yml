@@ -1,0 +1,103 @@
+name: Release
+
+# Push a tag like v0.3.0 (after bumping the version, see docs/releasing.md) to build and publish a release.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.2.1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Build, attest and publish
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the release
+      id-token: write # build provenance attestation
+      attestations: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check the tag matches the version
+        shell: pwsh
+        run: |
+          $cargo = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$cargo" -ne $env:TAG) { throw "Tag $env:TAG does not match Cargo.toml version $cargo" }
+          "VERSION=$cargo" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Test, build and package (installer and checksums)
+        shell: pwsh
+        run: ./scripts/build-installer.ps1 -Iscc $env:ISCC
+
+      - name: Portable zip and checksums
+        shell: pwsh
+        run: |
+          $dir = "dist/Magellan-$env:VERSION-portable"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target/release/magellan.exe, target/release/magellan-host.exe, README.md, CHANGELOG.md, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY.md $dir
+          Compress-Archive -Path "$dir/*" -DestinationPath "dist/Magellan-$env:VERSION-portable.zip" -Force
+          Remove-Item $dir -Recurse -Force
+          $sums = Get-ChildItem "dist/Magellan-Setup-$env:VERSION.exe", "dist/Magellan-$env:VERSION-portable.zip" | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" }
+          $sums | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG
+        shell: pwsh
+        run: |
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern ("^## \[" + [regex]::Escape($env:VERSION) + "\]") | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "CHANGELOG.md has no section for $env:VERSION" }
+          $rest = $lines[$start..($lines.Count - 1)]
+          $end = ($rest | Select-String -Pattern '^## \[' | Select-Object -First 1).LineNumber
+          $body = if ($end) { $rest[0..($end - 2)] } else { $rest }
+          $footer = @(
+            "",
+            "---",
+            "**Verify your download:** compare the SHA-256 with ``SHA256SUMS.txt`` and run",
+            "``gh attestation verify Magellan-Setup-$env:VERSION.exe --repo $env:GITHUB_REPOSITORY``.",
+            "The installer is not code-signed yet, so Windows SmartScreen may warn."
+          )
+          ($body + $footer) | Set-Content release-notes.md -Encoding utf8
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/Magellan-Setup-*.exe
+            dist/Magellan-*-portable.zip
+
+      - name: Publish the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $extra = @()
+          if ($env:VERSION -match '-') { $extra += '--prerelease' }
+          gh release create $env:TAG `
+            "dist/Magellan-Setup-$env:VERSION.exe" `
+            "dist/Magellan-$env:VERSION-portable.zip" `
+            "dist/SHA256SUMS.txt" `
+            --title "Magellan $env:VERSION" `
+            --notes-file release-notes.md `
+            --verify-tag @extra

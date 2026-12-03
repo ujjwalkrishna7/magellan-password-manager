@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to Magellan. Versions follow [Semantic Versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Pre-1.0, a MINOR bump may change on-disk formats (Magellan always opens older
@@ -8,6 +8,21 @@ The version lives in one place - `[workspace.package]` in `Cargo.toml` - and is 
 the installer and the browser extension by `scripts/bump-version.ps1`.
 
 ## [0.2.1]
+
+### Added
+- **Browser extension redesign:** the toolbar popup and the in-page autofill menu now use the same "ink and
+  brass" / "parchment" themes, fonts, avatars and logo as the desktop app, following the browser's light or
+  dark setting. New toolbar and extension-page icons.
+- **Extension update alerts:** the extension reports its version to the app, which shows an *Extension update
+  available* banner when the app bundles a newer one. The popup offers a one-click **Reload extension**, the
+  toolbar icon gets a badge, and the app rewrites the on-disk extension folder at start-up after an update.
+  Reporting a version never launches the app.
+- Open-source release: dual license (MIT OR Apache-2.0), README with screenshots, security model, contributing
+  guide, GitHub Actions for CI, security audits and attested releases, issue and pull-request templates.
+
+### Changed
+- Releases are built with `--locked` dependencies and the code base is formatted with rustfmt and clean under
+  `clippy -D warnings`.
 
 ### Security
 - **Changing the master password or Secret Key now rotates the vault key.** Previously only the key's
