@@ -139,6 +139,11 @@ registration of the browser bridge). The `magellan-core` crate is portable.
   <img src="docs/images/extension-autofill.png" alt="Magellan in-page autofill menu on a login form" width="40%">
 </p>
 
+<p align="center">
+  <img src="docs/images/extension-generator.png" alt="Magellan toolbar popup generator with strength meter" width="25%">
+  <img src="docs/images/extension-save-bar.png" alt="Save this login prompt shown after signing in" width="40%">
+</p>
+
 The built-in **Browser setup** guide (Tools > Browser setup) does the work for you:
 
 <p align="center">
