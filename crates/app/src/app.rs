@@ -126,6 +126,12 @@ pub struct SyncUi {
     pub error: Option<String>,
     pub remote_mtime: Option<SystemTime>,
     pub last_poll: Option<Instant>,
+    /// The sync file was re-keyed on another device; the user must enter the new credentials.
+    pub needs_creds: bool,
+    pub adopt_user: String,
+    pub adopt_pw: Zeroizing<String>,
+    pub adopt_sk: Zeroizing<String>,
+    pub adopt_err: Option<String>,
 }
 
 pub enum BreachMsg {
@@ -574,16 +580,21 @@ impl App {
                     }
                     crate::tray::TrayCmd::Quit => {
                         self.quitting = true;
+                        self.clear_clipboard_now(); // never leave a copied password behind after exit
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && self.cfg.close_to_tray && self.tray.is_some() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            self.hidden_to_tray = true;
-            self.pk_auto_shown = false;
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if !self.quitting && self.cfg.close_to_tray && self.tray.is_some() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                self.hidden_to_tray = true;
+                self.pk_auto_shown = false;
+            } else {
+                self.clear_clipboard_now();
+            }
         }
     }
 
@@ -637,12 +648,17 @@ impl App {
         let last = self.cfg.last_sync_ms;
         let remote_bytes = if path.exists() { Some(std::fs::read(&path).map_err(|e| format!("Cannot read sync file: {e}"))?) } else { None };
         let remote_epoch = remote_bytes.as_deref().and_then(|b| peek_header(b).ok()).map(|h| h.epoch);
+        let mut rekeyed = false;
         let out = self
             .with_vault(|v| -> Result<(MergeReport, Option<Vec<u8>>, bool), String> {
                 let report = match &remote_bytes {
                     Some(b) => v.merge_from_bytes(b, last, apply).map_err(|e| match e {
                         magellan_core::error::Error::WrongVault => "That file belongs to a different vault. Open it as its own vault instead.".to_string(),
                         magellan_core::error::Error::Corrupt => "The sync file could not be verified (damaged, or from a different vault).".to_string(),
+                        magellan_core::error::Error::CredentialsChanged => {
+                            rekeyed = true;
+                            "Your master password or Secret Key was changed on another device. Enter the new credentials on the Sync page to keep syncing.".to_string()
+                        }
                         other => other.to_string(),
                     })?,
                     None => MergeReport::default(),
@@ -655,8 +671,16 @@ impl App {
                 let bytes = if remote_stale || write_local { Some(v.save().map_err(|e| e.to_string())?) } else { None };
                 Ok((report, bytes, remote_stale))
             })
-            .ok_or("Vault is locked.")??;
-        let (report, bytes, remote_stale) = out;
+            .ok_or("Vault is locked.")?;
+        if rekeyed {
+            if let Some(s) = self.session.as_mut() {
+                if !s.sync.needs_creds {
+                    s.sync.needs_creds = true;
+                    s.sync.adopt_user = s.username.clone();
+                }
+            }
+        }
+        let (report, bytes, remote_stale) = out?;
         if apply {
             if let Some(bytes) = bytes {
                 if report.changed_locally() {

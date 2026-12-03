@@ -76,8 +76,9 @@
   }
 
   // ---------------------------------------------------------------- overlay (closed shadow DOM)
+  const HOST_STYLE = "all: initial !important; position: fixed !important; z-index: 2147483647 !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important;";
   const host = document.createElement("div");
-  host.setAttribute("style", "all: initial !important; position: fixed !important; z-index: 2147483647 !important; top: 0 !important; left: 0 !important; width: 0 !important; height: 0 !important;");
+  host.setAttribute("style", HOST_STYLE);
   const root = host.attachShadow({ mode: "closed" });
   root.innerHTML = `
     <style>
@@ -100,20 +101,59 @@
   let target = null;
   let busy = false;
 
-  function mount() { if (!host.isConnected) (document.documentElement || document.body).appendChild(host); }
+  // ---------------------------------------------------------------- anti-clickjacking
+  // The host element lives in the page's DOM, so a hostile page can make our controls transparent,
+  // cover them with a click-through decoy, or move them under the cursor right before a click.
+  // A click is accepted only if the browser itself reports the control as fully visible and
+  // unobscured (IntersectionObserver v2), our styling is intact, and the control has been shown
+  // and stationary for a moment.
+  const SETTLE_MS = 400;
+  const seen = new WeakMap(); // element -> browser-verified visibility
+  const io = typeof IntersectionObserver === "function" && typeof IntersectionObserverEntry === "function" && "isVisible" in IntersectionObserverEntry.prototype
+    ? new IntersectionObserver((entries) => { for (const e of entries) seen.set(e.target, e.isVisible); }, { trackVisibility: true, delay: 100 })
+    : null;
+  if (io) { io.observe(btn); io.observe(menu); }
+  const settledAt = new WeakMap(); // element -> time it last appeared or moved
+
+  function moveTo(el, top, left) {
+    if (el.style.top !== top || el.style.left !== left) {
+      el.style.top = top;
+      el.style.left = left;
+      settledAt.set(el, performance.now());
+    }
+  }
+  function showAs(el, display) {
+    if (el.style.display !== display) {
+      el.style.display = display;
+      settledAt.set(el, performance.now());
+    }
+  }
+  function genuine(ev, el) {
+    if (!ev.isTrusted || !host.isConnected || host.getAttribute("style") !== HOST_STYLE) return false;
+    if (performance.now() - (settledAt.get(el) || 0) < SETTLE_MS) return false;
+    for (let n = host; n; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (cs.opacity !== "1" || cs.visibility === "hidden" || cs.display === "none") return false;
+    }
+    return io ? seen.get(el) === true : true;
+  }
+  const BLOCKED = "Magellan's button was hidden or covered by the page, so the click was ignored. Use the Magellan toolbar icon instead.";
+
+  function mount() {
+    if (host.getAttribute("style") !== HOST_STYLE) host.setAttribute("style", HOST_STYLE);
+    if (!host.isConnected) (document.documentElement || document.body).appendChild(host);
+  }
 
   function place() {
     if (!target || !target.isConnected || !visible(target)) return hide();
     const r = target.getBoundingClientRect();
-    btn.style.display = "flex";
-    btn.style.top = Math.max(2, r.top + (r.height - 24) / 2) + "px";
-    btn.style.left = Math.min(window.innerWidth - 28, Math.max(2, r.right - 30)) + "px";
+    showAs(btn, "flex");
+    moveTo(btn, Math.max(2, r.top + (r.height - 24) / 2) + "px", Math.min(window.innerWidth - 28, Math.max(2, r.right - 30)) + "px");
     if (menu.style.display === "block") {
-      menu.style.top = Math.min(window.innerHeight - 20, r.bottom + 4) + "px";
-      menu.style.left = Math.max(4, Math.min(window.innerWidth - 350, r.left)) + "px";
+      moveTo(menu, Math.min(window.innerHeight - 20, r.bottom + 4) + "px", Math.max(4, Math.min(window.innerWidth - 350, r.left)) + "px");
     }
   }
-  function hide() { btn.style.display = "none"; menu.style.display = "none"; }
+  function hide() { showAs(btn, "none"); showAs(menu, "none"); }
 
   function eligible(el) { return el instanceof HTMLInputElement && (isPassword(el) || isOtp(el) || isUserField(el)) && visible(el); }
 
@@ -122,7 +162,7 @@
   }, true);
   window.addEventListener("scroll", () => target && place(), true);
   window.addEventListener("resize", () => target && place(), true);
-  document.addEventListener("mousedown", (e) => { if (e.target !== host) menu.style.display = "none"; }, true);
+  document.addEventListener("mousedown", (e) => { if (e.target !== host) showAs(menu, "none"); }, true);
 
   function note(text) { menu.innerHTML = ""; const d = document.createElement("div"); d.className = "note"; d.textContent = text; menu.appendChild(d); }
 
@@ -134,16 +174,26 @@
     if (cls) b.className = cls;
     d.appendChild(b);
     if (sub) { const s = document.createElement("span"); s.textContent = sub; d.appendChild(s); }
-    d.addEventListener("click", (ev) => { if (ev.isTrusted) handler(); });
+    d.addEventListener("click", (ev) => {
+      if (!ev.isTrusted) return; // synthetic clicks from page scripts are ignored
+      if (!genuine(ev, menu)) { note(BLOCKED); return; }
+      handler();
+    });
     menu.appendChild(d);
   }
 
   btn.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the page field
   btn.addEventListener("click", async (ev) => {
     if (!ev.isTrusted || busy || !target) return; // synthetic clicks from page scripts are ignored
+    if (!genuine(ev, btn)) {
+      showAs(menu, "block");
+      note(BLOCKED);
+      place();
+      return;
+    }
     busy = true;
     const anchor = target;
-    menu.style.display = "block";
+    showAs(menu, "block");
     note("Loading...");
     place();
     const otpMode = isOtp(anchor);
@@ -158,20 +208,21 @@
           const g = await send({ type: "generate", length: 24 });
           if (g.t === "generated") {
             for (const p of passwordFields(scopeOf(anchor))) setValue(p, g.password);
-            menu.style.display = "none";
+            showAs(menu, "none");
           }
         });
       }
       for (const it of items) {
         addItem(it.name, otpMode ? "Fill authenticator code" : it.username || "(no username)", "", async () => {
           const r = await send({ type: "fill", id: it.id });
-          menu.style.display = "none";
+          showAs(menu, "none");
           if (r.t === "fill") fillCredentials(r, anchor, otpMode);
-          else if (r.t === "error") { menu.style.display = "block"; note(r.code === "reprompt" ? "Open Magellan and enter your master password for this item." : r.message); place(); }
+          else if (r.t === "error") { showAs(menu, "block"); note(r.code === "reprompt" ? "Open Magellan and enter your master password for this item." : r.message); place(); }
         });
       }
       if (!menu.childElementCount) note(otpMode ? "No saved login with an authenticator key for this site." : "No saved login for this site.");
     }
+    settledAt.set(menu, performance.now()); // the entries just appeared: ignore a click that was already on its way
     place();
     busy = false;
   });
@@ -206,6 +257,8 @@
   // ---------------------------------------------------------------- popup / shortcut delivery
   chrome.runtime.onMessage.addListener((msg, sender) => {
     if (sender.id !== chrome.runtime.id || !msg || msg.type !== "fill-creds") return;
+    // The app matched the credentials against msg.origin; never fill them into any other origin.
+    if (typeof msg.origin !== "string" || msg.origin !== window.location.origin) return;
     fillCredentials({ username: msg.username || "", password: msg.password || "", totp: msg.totp || null }, document.activeElement, !!msg.onlyTotp);
   });
 })();

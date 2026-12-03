@@ -375,6 +375,27 @@ impl App {
                 });
             }
         });
+        let mut adopt = false;
+        if let Some(s) = self.session.as_mut().filter(|s| s.sync.needs_creds) {
+            w::card_titled(ui, Some(Icon::Key), "Credentials changed on another device", |ui| {
+                ui.spacing_mut().item_spacing.y = theme::S8;
+                ui.add(egui::Label::new(theme::muted("The sync file was re-encrypted with a new master password or Secret Key. Enter the NEW credentials to keep syncing. This vault is then re-encrypted with them too.")).wrap());
+                w::inline_message(ui, Tone::Warn, "Only continue if you changed them yourself. If you did not, someone else may have access to your sync folder: stop syncing and change your credentials.");
+                w::labeled_field(ui, "Username", &mut s.sync.adopt_user, "Username");
+                let mut show = false;
+                w::labeled(ui, "New master password", |ui| w::field_password(ui, &mut s.sync.adopt_pw, "New master password", &mut show));
+                w::labeled(ui, "New Secret Key", |ui| w::field_secret(ui, &mut s.sync.adopt_sk, "Leave empty if only the password changed", false));
+                if let Some(e) = &s.sync.adopt_err {
+                    w::inline_message(ui, Tone::Danger, e);
+                }
+                if Btn::primary("Use the new credentials").icon(Icon::Check).show(ui).clicked() {
+                    adopt = true;
+                }
+            });
+        }
+        if adopt {
+            self.adopt_remote_credentials();
+        }
         let s = self.session.as_ref().unwrap();
         if let Some(e) = &s.sync.error {
             w::inline_message(ui, Tone::Danger, e);
@@ -466,6 +487,76 @@ impl App {
                     Err(e) => self.toast(format!("Cannot read file: {e}"), true),
                 }
             }
+        }
+    }
+
+    /// The sync file was re-keyed elsewhere: adopt its key with the new credentials, re-encrypt the
+    /// local vault under them, then sync normally.
+    fn adopt_remote_credentials(&mut self) {
+        let Some(path) = self.cfg.sync_path.clone() else { return };
+        let Some((user, pw, sk_text, old_sk)) = self.session.as_ref().map(|s| (s.sync.adopt_user.trim().to_string(), s.sync.adopt_pw.clone(), s.sync.adopt_sk.clone(), s.secret_key.clone())) else { return };
+        let set_err = |app: &mut App, m: String| {
+            if let Some(s) = app.session.as_mut() {
+                s.sync.adopt_err = Some(m);
+            }
+        };
+        if let Some(t) = self.locked_until {
+            if std::time::Instant::now() < t {
+                return set_err(self, "Wait a moment before trying again.".into());
+            }
+        }
+        if user.is_empty() || pw.is_empty() {
+            return set_err(self, "Enter the username and the new master password.".into());
+        }
+        let sk = if sk_text.trim().is_empty() {
+            old_sk
+        } else {
+            match SecretKey::parse(&sk_text) {
+                Ok(k) => k,
+                Err(e) => return set_err(self, e.to_string()),
+            }
+        };
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => return set_err(self, format!("Cannot read sync file: {e}")),
+        };
+        let res = self.with_vault(|v| v.adopt_remote_credentials(&bytes, &Credentials { username: &user, password: &pw, secret_key: &sk }));
+        match res {
+            Some(Ok(())) => {
+                self.fails = 0;
+                let rotated_key = self.session.as_ref().map(|s| s.secret_key.as_bytes() != sk.as_bytes()).unwrap_or(false);
+                if rotated_key && self.cfg.secret_key_blob.is_some() {
+                    self.remember_secret_key(&sk, true);
+                }
+                self.cfg.username = user.clone();
+                let _ = self.cfg.save();
+                if let Some(s) = self.session.as_mut() {
+                    s.username = user;
+                    s.secret_key = sk;
+                    s.sync.needs_creds = false;
+                    s.sync.adopt_err = None;
+                    s.sync.adopt_pw = Zeroizing::new(String::new());
+                    s.sync.adopt_sk = Zeroizing::new(String::new());
+                    s.sync.error = None;
+                }
+                // Write the re-keyed local vault, then merge with the file.
+                self.persist();
+                if !self.cfg.auto_sync {
+                    self.finish_sync(true);
+                }
+                self.toast("New credentials adopted", false);
+            }
+            Some(Err(e)) => {
+                self.fails += 1;
+                let delay = (1u64 << self.fails.min(5)).min(30);
+                self.locked_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(delay));
+                let msg = match e {
+                    magellan_core::error::Error::Auth => format!("Those credentials do not open the sync file.  (next attempt in {delay}s)"),
+                    other => other.to_string(),
+                };
+                set_err(self, msg);
+            }
+            None => {}
         }
     }
 
@@ -1185,7 +1276,7 @@ impl App {
                     s.modal = Some(Modal::ShowKey(k));
                 }
                 let _ = old_user;
-                self.toast("Credentials changed. Other devices adopt them on next sync.", false);
+                self.toast("Credentials changed and vault re-keyed. Other devices ask for the new credentials at their next sync.", false);
             }
             Some(Err(e)) => fail(self, &e.to_string()),
             None => {}

@@ -649,7 +649,9 @@ impl App {
                         if w::icon_btn_c(ui, if fav { Icon::StarFill } else { Icon::Star }, if fav { "Remove from favorites" } else { "Add to favorites" }, if fav { Some(p.brass) } else { None }, 34.0).clicked() {
                             acts.push(ItemAct::Fav);
                         }
-                        if Btn::primary("Edit").icon(Icon::Edit).show(ui).clicked() {
+                        // A protected item cannot be opened in the editor (which shows every secret)
+                        // until the master password has been re-entered for it.
+                        if !locked && Btn::primary("Edit").icon(Icon::Edit).show(ui).clicked() {
                             acts.push(ItemAct::Edit);
                         }
                     }
@@ -963,6 +965,12 @@ impl App {
     fn apply_item_acts(&mut self, acts: Vec<ItemAct>) {
         for a in acts {
             let id = self.session.as_ref().and_then(|s| s.selected.clone());
+            // Defence in depth: nothing that reveals a protected item's secrets runs until the
+            // master password has been re-entered for it, whatever UI path queued the action.
+            let protected = self.session.as_ref().and_then(|s| s.item.as_ref().map(|i| i.meta.reprompt && !s.unlocked_items.contains(&i.meta.id))).unwrap_or(false);
+            if protected && matches!(a, ItemAct::Copy(..) | ItemAct::Edit) {
+                continue;
+            }
             match a {
                 ItemAct::Copy(t, l) => self.copy(&t, l),
                 ItemAct::NewLogin => self.start_new(ItemKind::Login),

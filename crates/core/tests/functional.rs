@@ -146,9 +146,12 @@ fn master_password_change_then_sync_to_stale_device() {
     va.change_credentials(&new, KdfParams::insecure_fast()).unwrap();
     write_atomic(&drive, &va.save().unwrap()).unwrap();
 
-    // Device B (still unlocked with the old credentials in memory) merges and adopts the new header.
-    let rep = vb.merge_from_bytes(&std::fs::read(&drive).unwrap(), now_ms(), true).unwrap();
-    assert!(rep.remote_credentials_newer);
+    // Device B (still unlocked with the old credentials in memory) cannot read the re-keyed file
+    // until the user enters the new credentials there; then it adopts the new key and merges.
+    let remote = std::fs::read(&drive).unwrap();
+    assert!(matches!(vb.merge_from_bytes(&remote, now_ms(), true), Err(magellan_core::error::Error::CredentialsChanged)));
+    vb.adopt_remote_credentials(&remote, &new).unwrap();
+    vb.merge_from_bytes(&remote, now_ms(), true).unwrap();
     let bytes = vb.save().unwrap();
     assert!(Vault::open(&bytes, &new, "b").is_ok());
     assert!(Vault::open(&bytes, &a.creds(), "b").is_err());

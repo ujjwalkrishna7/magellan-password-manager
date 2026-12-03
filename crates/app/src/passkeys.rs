@@ -9,12 +9,19 @@ use eframe::egui::{self, Align2};
 use magellan_core::passkey_flow::{self, Ask};
 use zeroize::Zeroizing;
 
+/// The approve button ignores clicks until the prompt has been on screen (and focused) this long,
+/// so a site cannot pop the prompt up under a click the user had already started elsewhere.
+const ARM_DELAY: std::time::Duration = std::time::Duration::from_millis(800);
+
 #[derive(Default)]
 pub struct PkUi {
     ticket: String,
     sel: usize,
     pw: Zeroizing<String>,
     err: Option<String>,
+    /// When the prompt last appeared or the window last gained focus.
+    armed_from: Option<std::time::Instant>,
+    focused: bool,
 }
 
 enum Act {
@@ -32,6 +39,7 @@ impl App {
                 self.pk_auto_shown = true;
             }
             self.show_window(ctx);
+            self.pk_ui.armed_from = Some(std::time::Instant::now());
         }
         let asks = self.shared.broker.awaiting();
         let Some((ticket, ask)) = asks.into_iter().next() else {
@@ -44,7 +52,17 @@ impl App {
             return;
         };
         if self.pk_ui.ticket != ticket {
-            self.pk_ui = PkUi { ticket: ticket.clone(), ..Default::default() };
+            self.pk_ui = PkUi { ticket: ticket.clone(), armed_from: Some(std::time::Instant::now()), ..Default::default() };
+        }
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        if focused && !self.pk_ui.focused {
+            self.pk_ui.armed_from = Some(std::time::Instant::now());
+        }
+        self.pk_ui.focused = focused;
+        let armed_for = self.pk_ui.armed_from.map(|t| t.elapsed()).unwrap_or_default();
+        let armed = focused && armed_for >= ARM_DELAY;
+        if !armed {
+            ctx.request_repaint_after(ARM_DELAY.saturating_sub(armed_for) + std::time::Duration::from_millis(20));
         }
         let mut act = Act::None;
         let ui_state = &mut self.pk_ui;
@@ -138,6 +156,9 @@ impl App {
                 Ok("fallback") => act = Act::Decline(true),
                 _ => {}
             }
+        }
+        if matches!(act, Act::Approve) && !armed {
+            act = Act::None; // too soon after the prompt appeared: not a deliberate approval
         }
         match act {
             Act::None => {}

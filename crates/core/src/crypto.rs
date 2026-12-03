@@ -87,11 +87,12 @@ impl Keys {
         Self { inner: Zeroizing::new(random()), outer: Zeroizing::new(random()) }
     }
     pub fn from_bytes(b: &[u8; 64]) -> Self {
-        let mut i = [0u8; 32];
-        let mut o = [0u8; 32];
+        // Copy straight into the zeroizing buffers: no un-wiped key copies left on the stack.
+        let mut i = Zeroizing::new([0u8; 32]);
+        let mut o = Zeroizing::new([0u8; 32]);
         i.copy_from_slice(&b[..32]);
         o.copy_from_slice(&b[32..]);
-        Self { inner: Zeroizing::new(i), outer: Zeroizing::new(o) }
+        Self { inner: i, outer: o }
     }
     pub fn to_bytes(&self) -> Zeroizing<[u8; 64]> {
         let mut b = Zeroizing::new([0u8; 64]);

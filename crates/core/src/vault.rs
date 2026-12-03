@@ -212,8 +212,8 @@ impl Vault {
         let mk = master_keys(c, h)?;
         let wrapped = dec64(&h.wrapped_key)?;
         let raw = crypto::open(&mk, &wrap_aad(h), &wrapped).map_err(|_| Error::Auth)?;
-        let arr: [u8; 64] = raw.as_slice().try_into().map_err(|_| Error::Corrupt)?;
-        Ok(Keys::from_bytes(&arr))
+        let arr: &[u8; 64] = raw.as_slice().try_into().map_err(|_| Error::Corrupt)?;
+        Ok(Keys::from_bytes(arr))
     }
 
     fn decrypt_payload(vault_key: &Keys, h: &Header, hdr_bytes: &[u8], blob: &[u8]) -> Result<Payload> {
@@ -289,19 +289,50 @@ impl Vault {
     }
 
     /// Change master password / username / Secret Key (and optionally the KDF cost).
-    /// Only the 64-byte vault key is re-wrapped; data is unchanged.
+    ///
+    /// The vault key itself is **rotated**: a fresh random key replaces it and the next save
+    /// re-encrypts the payload under it. Merely re-wrapping the old key would let anyone who ever
+    /// unwrapped it (an old dump or a cloud revision plus the old, possibly leaked, credentials)
+    /// keep decrypting every future dump. Other devices adopt the new key through
+    /// [`Vault::adopt_remote_credentials`] once the user enters the new credentials there.
     pub fn change_credentials(&mut self, new: &Credentials, kdf: KdfParams) -> Result<()> {
         if new.username.trim().is_empty() || new.password.is_empty() {
             return Err(Error::Invalid("username and master password are required".into()));
         }
         kdf.validate()?;
+        let new_key = Keys::random();
         let mut h = self.header.clone();
         h.epoch += 1;
         h.kdf = kdf;
         h.salt = BASE64.encode(&crypto::random::<32>());
         let mk = master_keys(new, &h)?;
-        h.wrapped_key = BASE64.encode(&crypto::seal(&mk, &wrap_aad(&h), &*self.vault_key.to_bytes()));
+        h.wrapped_key = BASE64.encode(&crypto::seal(&mk, &wrap_aad(&h), &*new_key.to_bytes()));
         self.header = h;
+        self.vault_key = new_key;
+        Ok(())
+    }
+
+    /// Another device changed the credentials (and so rotated the vault key). With the *new*
+    /// credentials, unwrap the remote key, authenticate the remote file with it, and switch this
+    /// vault over to the remote key and header. Items held here are kept; call
+    /// [`Vault::merge_from_bytes`] afterwards to merge, then save.
+    pub fn adopt_remote_credentials(&mut self, bytes: &[u8], c: &Credentials) -> Result<()> {
+        let (rh, hdr_bytes, blob) = split_file(bytes)?;
+        if rh.vault_id != self.header.vault_id {
+            return Err(Error::WrongVault);
+        }
+        // Never move back to an older credential generation.
+        if rh.epoch < self.header.epoch {
+            return Err(Error::Invalid("that file uses older credentials than this vault".into()));
+        }
+        let key = Self::unwrap_vault_key(&rh, c)?;
+        // Proves the file is intact and really encrypted under that key before anything changes.
+        Self::decrypt_payload(&key, &rh, hdr_bytes, blob)?;
+        self.header.epoch = rh.epoch;
+        self.header.kdf = rh.kdf;
+        self.header.salt = rh.salt;
+        self.header.wrapped_key = rh.wrapped_key;
+        self.vault_key = key;
         Ok(())
     }
 
@@ -657,7 +688,13 @@ impl Vault {
         if rh.vault_id != self.header.vault_id {
             return Err(Error::WrongVault);
         }
-        let remote = Self::decrypt_payload(&self.vault_key, &rh, hdr_bytes, blob)?;
+        let remote = match Self::decrypt_payload(&self.vault_key, &rh, hdr_bytes, blob) {
+            Ok(p) => p,
+            // A different wrapped key at the same or a newer generation means the other device
+            // rotated the vault key; anything else is damage or tampering.
+            Err(Error::Corrupt) if rh.epoch >= self.header.epoch && rh.wrapped_key != self.header.wrapped_key => return Err(Error::CredentialsChanged),
+            Err(e) => return Err(e),
+        };
         let mut report = MergeReport::default();
         let mut remote_ids = std::collections::HashSet::new();
         let mut to_insert: Vec<Item> = vec![];
@@ -1577,25 +1614,63 @@ mod tests {
     }
 
     #[test]
-    fn password_change_on_other_device_is_adopted() {
+    fn password_change_on_other_device_is_adopted_with_the_new_credentials() {
         let (mut a, mut b, sk) = pair();
         a.put(Item::note("n", "")).unwrap();
         sync(&mut a, &mut b, &sk, 0);
+        let only_a = a.put(Item::note("made on A before it learned of the change", "")).unwrap();
         let sk2 = SecretKey::generate();
         let new = Credentials { username: "alice", password: "brand new", secret_key: &sk2 };
         b.change_credentials(&new, KdfParams::insecure_fast()).unwrap();
         let rb = b.save().unwrap();
-        let rep = a.merge_from_bytes(&rb, now_ms(), true).unwrap();
-        assert!(rep.remote_credentials_newer);
+        // A still holds the old vault key: it must not be able to read B's re-keyed file.
+        assert!(matches!(a.merge_from_bytes(&rb, now_ms(), true), Err(Error::CredentialsChanged)));
+        assert!(matches!(a.merge_from_bytes(&rb, now_ms(), false), Err(Error::CredentialsChanged)));
+        // The OLD credentials cannot be used to adopt it, the new ones can.
+        assert!(matches!(a.adopt_remote_credentials(&rb, &creds(&sk)), Err(Error::Auth)));
+        a.adopt_remote_credentials(&rb, &new).unwrap();
+        a.merge_from_bytes(&rb, now_ms(), true).unwrap();
         let merged = a.save().unwrap();
-        // The merged file now opens with the NEW credentials and not the old.
-        assert!(Vault::open(&merged, &new, "d").is_ok());
+        // The merged file opens with the NEW credentials and not the old, and kept A's own edit.
+        let reopened = Vault::open(&merged, &new, "d").unwrap();
+        assert!(reopened.get(&only_a).is_ok());
         assert!(Vault::open(&merged, &creds(&sk), "d").is_err());
-        // And the older-epoch side never downgrades the newer header.
-        let ra = a.save().unwrap();
-        let rep2 = b.merge_from_bytes(&ra, now_ms(), true).unwrap();
+        assert!(a.verify_credentials(&new));
+        // And the side that changed first syncs normally with the result.
+        let rep2 = b.merge_from_bytes(&merged, now_ms(), true).unwrap();
         assert!(!rep2.remote_credentials_newer);
-        assert!(Vault::open(&b.save().unwrap(), &new, "d").is_ok());
+        assert!(b.get(&only_a).is_ok());
+    }
+
+    #[test]
+    fn credential_change_rotates_the_vault_key() {
+        // Attack: the old master password + Secret Key leaked, and the attacker has any old copy of
+        // the dump (e.g. a cloud-drive revision). After the user changes credentials, the attacker
+        // must not be able to read the NEW dumps with the vault key unwrapped from the old copy.
+        let (mut v, sk) = new_vault();
+        v.put(Item::login("Bank", "me", "old-secret", "https://bank.example")).unwrap();
+        let old_dump = v.save().unwrap();
+        let attacker = Vault::open(&old_dump, &creds(&sk), "attacker").unwrap();
+        let sk2 = SecretKey::generate();
+        let new = Credentials { username: "alice", password: "rotated passphrase", secret_key: &sk2 };
+        v.change_credentials(&new, KdfParams::insecure_fast()).unwrap();
+        v.put(Item::login("New bank", "me", "new-secret", "https://newbank.example")).unwrap();
+        let new_dump = v.save().unwrap();
+        let mut attacker = attacker;
+        assert!(attacker.merge_from_bytes(&new_dump, 0, false).is_err(), "old vault key must not decrypt new dumps");
+        assert!(Vault::open(&new_dump, &creds(&sk), "attacker").is_err());
+        // An older-generation file can never be adopted over a newer one.
+        let mut fresh = Vault::open(&new_dump, &new, "x").unwrap();
+        assert!(fresh.adopt_remote_credentials(&old_dump, &creds(&sk)).is_err());
+    }
+
+    #[test]
+    fn damaged_file_is_not_mistaken_for_a_credential_change() {
+        let (mut a, _b, _) = pair();
+        let mut bytes = a.save().unwrap();
+        let n = bytes.len();
+        bytes[n - 3] ^= 1; // same header (same wrapped key), broken payload
+        assert!(matches!(a.merge_from_bytes(&bytes, 0, true), Err(Error::Corrupt)));
     }
 
     #[test]

@@ -7,6 +7,23 @@ vaults and upgrades them; it never silently opens a vault written by a newer for
 The version lives in one place - `[workspace.package]` in `Cargo.toml` - and is stamped into the app,
 the installer and the browser extension by `scripts/bump-version.ps1`.
 
+## [Unreleased]
+
+### Security
+- **Changing the master password or Secret Key now rotates the vault key.** Previously only the key's
+  wrapping changed, so anyone who had unwrapped it once (an old dump or a cloud-drive revision plus the
+  old, possibly leaked, credentials) could decrypt every future dump. Other devices now ask for the new
+  credentials on the Sync page before they can read the re-keyed sync file.
+- Items marked "Ask for the master password" could be opened in the editor (revealing the password,
+  2FA key and notes, and allowing the protection to be switched off) without the password. Fixed.
+- Autofill from the toolbar popup or Ctrl+Shift+L only delivers credentials to a page of the origin that
+  was matched; a tab that navigated elsewhere in the meantime no longer receives them.
+- The in-page Magellan button and menu ignore clicks unless the browser confirms they were visible,
+  unobscured and stationary (defence against DOM-based clickjacking by hostile pages).
+- Passkey prompts ignore an approval click in the first 0.8 s after they appear or regain focus, so a site
+  cannot pop the prompt up under a click already in progress.
+- Copied passwords are cleared from the clipboard when Magellan quits; fewer stray key copies in memory.
+
 ## [0.2.0]
 
 ### Added

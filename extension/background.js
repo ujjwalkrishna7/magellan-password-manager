@@ -67,6 +67,25 @@ function isFillablePage(url) {
   }
 }
 
+function originOf(url) {
+  try {
+    return new URL(url).origin;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Deliver credentials to a tab's top frame, but only to a document of the origin that was matched:
+// the tab may have navigated elsewhere while the app was answering. The content script re-checks
+// its own location.origin before touching the page.
+async function deliverFill(tabId, url, r, onlyTotp) {
+  const origin = originOf(url);
+  if (!origin) throw new Error("bad origin");
+  const t = await chrome.tabs.get(tabId);
+  if (!t || originOf(t.url) !== origin) throw new Error("tab navigated");
+  await chrome.tabs.sendMessage(tabId, { type: "fill-creds", origin, username: r.username, password: r.password, totp: r.totp, onlyTotp: !!onlyTotp }, { frameId: 0 });
+}
+
 async function tabUrl(tabId) {
   try {
     const t = await chrome.tabs.get(tabId);
@@ -100,7 +119,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         if (r.t === "fill" && !sender.tab && tabId !== null) {
           // Popup-initiated: deliver to the page's top frame only.
           try {
-            await chrome.tabs.sendMessage(tabId, { type: "fill-creds", username: r.username, password: r.password, totp: r.totp, onlyTotp: !!msg.onlyTotp }, { frameId: 0 });
+            await deliverFill(tabId, url, r, msg.onlyTotp);
           } catch (_) {
             return { t: "error", code: "no_page", message: "Reload the page and try again." };
           }
@@ -157,7 +176,7 @@ chrome.commands.onCommand.addListener(async (command) => {
     const r = await call({ t: "fill", id: q.items[0].id, url: tab.url });
     if (r.t === "fill") {
       try {
-        await chrome.tabs.sendMessage(tab.id, { type: "fill-creds", username: r.username, password: r.password, totp: r.totp, onlyTotp: false }, { frameId: 0 });
+        await deliverFill(tab.id, tab.url, r, false);
       } catch (_) {}
     }
   } else {

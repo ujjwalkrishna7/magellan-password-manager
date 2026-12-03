@@ -11,6 +11,10 @@ pub enum Error {
     Version(u32),
     #[error("this file belongs to a different vault")]
     WrongVault,
+    /// The other copy was re-keyed (master password / Secret Key changed on another device).
+    /// It can only be read after the user enters the new credentials.
+    #[error("the master password or Secret Key was changed on another device; enter the new credentials to continue syncing")]
+    CredentialsChanged,
     #[error("invalid Secret Key (check for typos)")]
     BadSecretKey,
     #[error("item not found")]

@@ -64,13 +64,12 @@ impl SecretKey {
         if raw.len() != 34 {
             return Err(Error::BadSecretKey);
         }
-        let mut key = [0u8; 32];
+        let mut key = Zeroizing::new([0u8; 32]);
         key.copy_from_slice(&raw[..32]);
         if !crypto::ct_eq(&Self::checksum(&key), &raw[32..]) {
-            key.fill(0);
             return Err(Error::BadSecretKey);
         }
-        Ok(Self::from_bytes(key))
+        Ok(Self(key))
     }
 }
 
