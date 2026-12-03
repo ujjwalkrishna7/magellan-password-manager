@@ -79,8 +79,8 @@ mod imp {
                 dib.extend_from_slice(&[rgba[o + 2], rgba[o + 1], rgba[o], rgba[o + 3]]);
             }
         }
-        dib.extend(std::iter::repeat(0u8).take(N * N / 8)); // AND mask: all opaque (alpha channel decides)
-        // SAFETY: `dib` is a valid ICONIMAGE for the size passed; the call copies it.
+        dib.extend(std::iter::repeat_n(0u8, N * N / 8)); // AND mask: all opaque (alpha channel decides)
+                                                         // SAFETY: `dib` is a valid ICONIMAGE for the size passed; the call copies it.
         unsafe { CreateIconFromResourceEx(dib.as_ptr(), dib.len() as u32, 1, 0x0003_0000, N as i32, N as i32, 0) }
     }
 

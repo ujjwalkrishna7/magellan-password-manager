@@ -10,7 +10,7 @@ fn main() {
     res.set_icon("assets/magellan.ico");
     res.set("ProductName", "Magellan");
     res.set("FileDescription", "Magellan password manager");
-    res.set("LegalCopyright", "Magellan");
+    res.set("LegalCopyright", "Copyright (c) 2026 Ujjwal Krishna and Magellan contributors. MIT OR Apache-2.0");
     // An icon is cosmetic: never fail the build over it.
     if let Err(e) = res.compile() {
         println!("cargo:warning=could not embed the exe icon: {e}");

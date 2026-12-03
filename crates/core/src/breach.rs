@@ -42,11 +42,7 @@ pub fn count_in_range(body: &str, suffix: &str) -> u64 {
 /// Check many passwords with as few requests as possible (one per distinct prefix).
 /// Returns `(key, breach_count)` for passwords found in a breach. Empty passwords are skipped.
 /// `on_progress(done, total)` is called after each request.
-pub fn check_all<K: Clone>(
-    passwords: &[(K, Zeroizing<String>)],
-    fetcher: &mut dyn RangeFetcher,
-    mut on_progress: impl FnMut(usize, usize),
-) -> Result<Vec<(K, u64)>> {
+pub fn check_all<K: Clone>(passwords: &[(K, Zeroizing<String>)], fetcher: &mut dyn RangeFetcher, mut on_progress: impl FnMut(usize, usize)) -> Result<Vec<(K, u64)>> {
     let mut by_prefix: HashMap<String, Vec<(K, Zeroizing<String>)>> = HashMap::new();
     for (k, pw) in passwords {
         if pw.is_empty() {
@@ -105,12 +101,8 @@ mod tests {
 
     #[test]
     fn check_all_dedupes_prefixes_and_only_sends_prefixes() {
-        let pws = vec![
-            (1, Zeroizing::new("password".to_string())),
-            (2, Zeroizing::new("password".to_string())),
-            (3, Zeroizing::new("Tr0ub4dor&3 unique".to_string())),
-            (4, Zeroizing::new(String::new())),
-        ];
+        let pws =
+            vec![(1, Zeroizing::new("password".to_string())), (2, Zeroizing::new("password".to_string())), (3, Zeroizing::new("Tr0ub4dor&3 unique".to_string())), (4, Zeroizing::new(String::new()))];
         let mut f = Fake { asked: vec![] };
         let mut last = (0, 0);
         let found = check_all(&pws, &mut f, |d, t| last = (d, t)).unwrap();

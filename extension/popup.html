@@ -1,25 +1,50 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="dark light">
+  <title>Magellan</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header><span class="logo">M</span><strong>Magellan</strong><span id="state" class="state"></span></header>
-  <section id="logins"><div class="muted">Loading...</div></section>
-  <section>
+  <header>
+    <img class="mark" src="icons/icon-48.png" alt="" width="28" height="28">
+    <div class="brand"><strong>Magellan</strong><span>Quantum-safe vault</span></div>
+    <span id="state" class="chip" role="status"></span>
+  </header>
+
+  <div id="update" class="notice" hidden>
+    <div class="notice-text">
+      <b>Extension update available</b>
+      <span id="update-text">The Magellan app includes a newer extension.</span>
+    </div>
+    <button id="reload" class="primary small" type="button">Reload extension</button>
+  </div>
+
+  <main>
+    <div class="label">This site</div>
+    <section id="logins" class="list" aria-live="polite"></section>
+
     <div class="label">Password generator</div>
-    <div class="row">
-      <input id="out" readonly spellcheck="false">
-      <button id="copy">Copy</button>
-    </div>
-    <div class="row">
-      <input id="len" type="range" min="12" max="64" value="24">
-      <span id="lenv">24</span>
-      <label><input id="sym" type="checkbox" checked> symbols</label>
-      <button id="regen">New</button>
-    </div>
-  </section>
+    <section class="card">
+      <div class="gen-row">
+        <input id="out" readonly spellcheck="false" aria-label="Generated password">
+        <button id="regen" class="icon" type="button" title="Generate another" aria-label="Generate another">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.5-4.4L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.4L20 16"/><path d="M20 20v-4h-4"/></svg>
+        </button>
+        <button id="copy" class="primary" type="button">Copy</button>
+      </div>
+      <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="meter-label"><span id="strength">&nbsp;</span><span id="bits"></span></div>
+      <div class="opts">
+        <label class="len">Length <output id="lenv">24</output></label>
+        <input id="len" type="range" min="12" max="64" value="24" aria-label="Password length">
+        <label class="check"><input id="sym" type="checkbox" checked><span class="box"></span>Symbols</label>
+      </div>
+    </section>
+  </main>
+
+  <footer>Everything stays on this device. No cloud, no account.</footer>
   <script src="popup.js"></script>
 </body>
 </html>

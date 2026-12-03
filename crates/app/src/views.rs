@@ -40,7 +40,13 @@ fn nav_item(ui: &mut egui::Ui, icon: Icon, text: &str, count: Option<usize>, sel
         } else if hov {
             ui.painter().rect_filled(rect, CornerRadius::same(theme::R_MD), theme::alpha(p.text, if p.dark { 10 } else { 14 }));
         }
-        let (ic, tc) = if selected { (p.accent, p.text) } else if hov { (p.text, p.text) } else { (p.muted, theme::mix(p.muted, p.text, 0.55)) };
+        let (ic, tc) = if selected {
+            (p.accent, p.text)
+        } else if hov {
+            (p.text, p.text)
+        } else {
+            (p.muted, theme::mix(p.muted, p.text, 0.55))
+        };
         icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 22.0, rect.center().y), Vec2::splat(17.0)), icon, ic);
         ui.painter().text(Pos2::new(rect.left() + 40.0, rect.center().y), Align2::LEFT_CENTER, text, if selected { theme::font_semi(theme::FS_BODY) } else { theme::font_body(theme::FS_BODY) }, tc);
         if let Some(c) = count {
@@ -92,7 +98,6 @@ enum ItemAct {
     GoImport,
 }
 
-
 /// Counts rows inside a card so separators go between them.
 #[derive(Default)]
 struct Rows(usize);
@@ -127,7 +132,13 @@ fn password_job(pw: &str) -> LayoutJob {
     let p = pal();
     let mut job = LayoutJob::default();
     for ch in pw.chars() {
-        let color = if ch.is_ascii_digit() { p.accent } else if ch.is_alphabetic() { p.text } else { p.brass };
+        let color = if ch.is_ascii_digit() {
+            p.accent
+        } else if ch.is_alphabetic() {
+            p.text
+        } else {
+            p.brass
+        };
         job.append(&ch.to_string(), 0.0, TextFormat { font_id: theme::font_mono(14.5), color, ..Default::default() });
     }
     job
@@ -148,7 +159,6 @@ fn kv(ui: &mut egui::Ui, rows: &mut Rows, label: &str, value: &str, style: Val, 
         return false;
     }
     rows.begin(ui);
-    let mut reveal = reveal;
     let hidden = matches!(&reveal, Some(r) if !**r);
     egui::Sides::new().shrink_left().spacing(theme::S8).height(34.0).show(
         ui,
@@ -176,7 +186,7 @@ fn kv(ui: &mut egui::Ui, rows: &mut Rows, label: &str, value: &str, style: Val, 
             if !value.is_empty() && w::icon_btn(ui, Icon::Copy, &format!("Copy {}", copy_label.to_lowercase())).clicked() {
                 acts.push(ItemAct::Copy(Zeroizing::new(value.to_string()), copy_label));
             }
-            if let Some(r) = reveal.as_deref_mut() {
+            if let Some(r) = reveal {
                 if w::icon_btn(ui, if *r { Icon::EyeOff } else { Icon::Eye }, if *r { "Hide" } else { "Show" }).clicked() {
                     *r = !*r;
                 }
@@ -192,6 +202,7 @@ impl App {
         let p = pal();
         self.pending_banner(root);
         self.browser_prompt(root);
+        self.extension_update_banner(root);
         let narrow = root.ctx().content_rect().width() < 1000.0;
         let (nav_w, list_w, pad) = if narrow { (208.0, 272.0, 20) } else { (236.0, 336.0, 28) };
         egui::Panel::left("nav").exact_size(nav_w).frame(egui::Frame::new().fill(p.panel).inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 12 })).show(root, |ui| self.nav_ui(ui));
@@ -293,6 +304,48 @@ impl App {
         }
         if go {
             self.go_nav(Nav::Browser);
+        }
+    }
+
+    /// Alert shown when the browser still runs an older Magellan extension than this app bundles.
+    /// Chrome never updates unpacked extensions by itself, so the user has to press reload once.
+    fn extension_update_banner(&mut self, root: &mut egui::Ui) {
+        let Some(running) = self.shared.outdated_extension() else { return };
+        if self.ext_update_hidden.as_deref() == Some(running.as_str()) || !self.pending_snapshot().is_empty() {
+            return;
+        }
+        let mut update = false;
+        let mut hide = false;
+        egui::Panel::top("extension_update").frame(egui::Frame::new().fill(pal().bg).inner_margin(Margin { left: 16, right: 16, top: 10, bottom: 2 })).show_separator_line(false).show(root, |ui| {
+            w::banner(
+                ui,
+                Tone::Warn,
+                Icon::Refresh,
+                |ui| {
+                    ui.label(theme::semi("Browser extension update available"));
+                    ui.label(theme::caption(format!(
+                        "Your browser runs extension v{running}; this app includes v{}. Click the Magellan toolbar icon and press Reload extension.",
+                        env!("CARGO_PKG_VERSION")
+                    )));
+                },
+                |ui| {
+                    if w::icon_btn(ui, Icon::Close, "Remind me later").clicked() {
+                        hide = true;
+                    }
+                    if Btn::primary("Update extension").small().icon(Icon::Refresh).show(ui).clicked() {
+                        update = true;
+                    }
+                },
+            );
+        });
+        if hide {
+            self.ext_update_hidden = Some(running);
+        }
+        if update {
+            match crate::platform::install_extension_files().and_then(|_| crate::platform::open_extensions_page(self.cfg.browser).map_err(std::io::Error::other)) {
+                Ok(()) => self.toast("Extension files refreshed. Press reload on Magellan in the extensions page (or use the toolbar popup).", false),
+                Err(e) => self.toast(format!("Could not open the extensions page: {e}"), true),
+            }
         }
     }
 
@@ -444,7 +497,8 @@ impl App {
                 }
             }
             Some(NavAct::AskDeleteFolder(id)) => {
-                self.session.as_mut().unwrap().modal = Some(Modal::Ask { title: "Delete folder?".into(), body: "Items inside are kept and become unfiled.".into(), action: ConfirmAction::DeleteFolder(id) });
+                self.session.as_mut().unwrap().modal =
+                    Some(Modal::Ask { title: "Delete folder?".into(), body: "Items inside are kept and become unfiled.".into(), action: ConfirmAction::DeleteFolder(id) });
             }
             Some(NavAct::Lock) => self.lock(),
             None => {}
@@ -513,9 +567,27 @@ impl App {
             let searching = !s.search.is_empty();
             w::empty_state(
                 ui,
-                if searching { Icon::Search } else if s.nav == Nav::Trash { Icon::Trash } else { Icon::Grid },
-                if searching { "No matches" } else if s.nav == Nav::Trash { "Trash is empty" } else { "Nothing here yet" },
-                if searching { "Try a different word, or search by website." } else if s.nav == Nav::Trash { "Deleted items wait here before they are erased for good." } else { "Items you add will show up in this list." },
+                if searching {
+                    Icon::Search
+                } else if s.nav == Nav::Trash {
+                    Icon::Trash
+                } else {
+                    Icon::Grid
+                },
+                if searching {
+                    "No matches"
+                } else if s.nav == Nav::Trash {
+                    "Trash is empty"
+                } else {
+                    "Nothing here yet"
+                },
+                if searching {
+                    "Try a different word, or search by website."
+                } else if s.nav == Nav::Trash {
+                    "Deleted items wait here before they are erased for good."
+                } else {
+                    "Items you add will show up in this list."
+                },
                 |_| {},
             );
         }
@@ -646,7 +718,15 @@ impl App {
                             acts.push(ItemAct::Trash);
                         }
                         let fav = item.meta.favorite;
-                        if w::icon_btn_c(ui, if fav { Icon::StarFill } else { Icon::Star }, if fav { "Remove from favorites" } else { "Add to favorites" }, if fav { Some(p.brass) } else { None }, 34.0).clicked() {
+                        if w::icon_btn_c(
+                            ui,
+                            if fav { Icon::StarFill } else { Icon::Star },
+                            if fav { "Remove from favorites" } else { "Add to favorites" },
+                            if fav { Some(p.brass) } else { None },
+                            34.0,
+                        )
+                        .clicked()
+                        {
                             acts.push(ItemAct::Fav);
                         }
                         // A protected item cannot be opened in the editor (which shows every secret)
@@ -779,8 +859,15 @@ impl App {
                         if let Some(i) = &item.secrets.identity {
                             rows_card(ui, |ui, rows| {
                                 let name = [i.title.as_str(), &i.first_name, &i.middle_name, &i.last_name].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" ");
-                                let addr = [i.address1.as_str(), &i.address2, &i.address3, &i.city, &i.state, &i.postal_code, &i.country].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", ");
-                                for (label, val) in [("Name", name), ("Company", i.company.clone()), ("Email", i.email.clone()), ("Phone", i.phone.clone()), ("Username", i.username.clone()), ("Address", addr)] {
+                                let addr = [i.address1.as_str(), &i.address2, &i.address3, &i.city, &i.state, &i.postal_code, &i.country]
+                                    .iter()
+                                    .filter(|s| !s.is_empty())
+                                    .cloned()
+                                    .collect::<Vec<_>>()
+                                    .join(", ");
+                                for (label, val) in
+                                    [("Name", name), ("Company", i.company.clone()), ("Email", i.email.clone()), ("Phone", i.phone.clone()), ("Username", i.username.clone()), ("Address", addr)]
+                                {
                                     kv(ui, rows, label, &val, Val::Plain, None, label, &mut acts);
                                 }
                                 for (idx, (label, val)) in [("SSN", &i.ssn), ("Passport", &i.passport_number), ("License", &i.license_number)].into_iter().enumerate() {
@@ -880,8 +967,19 @@ impl App {
                     rows_card(ui, |ui, rows| {
                         rows.begin(ui);
                         let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::click());
-                        icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 8.0, rect.center().y), Vec2::splat(14.0)), if open { Icon::ChevronDown } else { Icon::ChevronRight }, p.muted);
-                        ui.painter().text(Pos2::new(rect.left() + 24.0, rect.center().y), Align2::LEFT_CENTER, format!("Password history ({})", item.secrets.history.len()), theme::font_semi(theme::FS_BODY), p.text);
+                        icons::paint(
+                            ui.painter(),
+                            Rect::from_center_size(Pos2::new(rect.left() + 8.0, rect.center().y), Vec2::splat(14.0)),
+                            if open { Icon::ChevronDown } else { Icon::ChevronRight },
+                            p.muted,
+                        );
+                        ui.painter().text(
+                            Pos2::new(rect.left() + 24.0, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            format!("Password history ({})", item.secrets.history.len()),
+                            theme::font_semi(theme::FS_BODY),
+                            p.text,
+                        );
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             open = !open;
                         }
@@ -920,7 +1018,19 @@ impl App {
                     });
                 }
                 ui.add_space(2.0);
-                ui.add(egui::Label::new(RichText::new(format!("Created {}   \u{b7}   Updated {}   \u{b7}   Password changed {}", fmt_ts(item.meta.created_ms), fmt_ts(item.meta.updated_ms), fmt_ts(item.meta.password_changed_ms))).size(11.5).color(p.faint)).wrap());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!(
+                            "Created {}   \u{b7}   Updated {}   \u{b7}   Password changed {}",
+                            fmt_ts(item.meta.created_ms),
+                            fmt_ts(item.meta.updated_ms),
+                            fmt_ts(item.meta.password_changed_ms)
+                        ))
+                        .size(11.5)
+                        .color(p.faint),
+                    )
+                    .wrap(),
+                );
                 ui.add_space(theme::S16);
             });
         }
@@ -929,7 +1039,8 @@ impl App {
 
     fn detail_empty(&mut self, ui: &mut egui::Ui) {
         let mut acts: Vec<ItemAct> = vec![];
-        let (vault_empty, trash_nav) = self.session.as_ref().map(|s| (s.counts.total == 0 && s.counts.trashed == 0 && s.nav == Nav::All && s.search.is_empty(), s.nav == Nav::Trash)).unwrap_or((false, false));
+        let (vault_empty, trash_nav) =
+            self.session.as_ref().map(|s| (s.counts.total == 0 && s.counts.trashed == 0 && s.nav == Nav::All && s.search.is_empty(), s.nav == Nav::Trash)).unwrap_or((false, false));
         ui.add_space(ui.available_height() * if vault_empty { 0.16 } else { 0.28 });
         if vault_empty {
             ui.vertical_centered(|ui| {
@@ -1011,7 +1122,8 @@ impl App {
                 }
                 ItemAct::AskPurge => {
                     if let (Some(id), Some(s)) = (id, self.session.as_mut()) {
-                        s.modal = Some(Modal::Ask { title: "Delete forever?".into(), body: "This cannot be undone and the deletion syncs to your other devices.".into(), action: ConfirmAction::Purge(id) });
+                        s.modal =
+                            Some(Modal::Ask { title: "Delete forever?".into(), body: "This cannot be undone and the deletion syncs to your other devices.".into(), action: ConfirmAction::Purge(id) });
                     }
                 }
                 ItemAct::Move(f) => {
@@ -1200,7 +1312,9 @@ impl App {
                     });
                 }
                 w::card_titled(ui, Some(Icon::Note), "Notes", |ui| {
-                    ui.add(egui::TextEdit::multiline(&mut e.item.secrets.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text("Anything else worth remembering").margin(Margin::symmetric(12, 9)));
+                    ui.add(
+                        egui::TextEdit::multiline(&mut e.item.secrets.notes).desired_rows(4).desired_width(f32::INFINITY).hint_text("Anything else worth remembering").margin(Margin::symmetric(12, 9)),
+                    );
                 });
                 w::card_titled(ui, Some(Icon::Grid), "Custom fields", |ui| {
                     let mut remove: Option<usize> = None;
@@ -1208,16 +1322,25 @@ impl App {
                         ui.horizontal(|ui| {
                             let avail = ui.available_width();
                             ui.add(egui::TextEdit::singleline(&mut f.name).hint_text("Name").desired_width(120.0).margin(Margin::symmetric(12, 9)));
-                            ui.add(egui::TextEdit::singleline(&mut f.value).password(f.kind == FieldKind::Hidden).hint_text("Value").desired_width((avail - 120.0 - 100.0 - 40.0 - 24.0).max(60.0)).margin(Margin::symmetric(12, 9)));
-                            egui::ComboBox::from_id_salt(("fkind", i)).selected_text(match f.kind {
-                                FieldKind::Text => "Text",
-                                FieldKind::Hidden => "Hidden",
-                                FieldKind::Boolean => "Yes/No",
-                            }).width(70.0).show_ui(ui, |ui| {
-                                ui.selectable_value(&mut f.kind, FieldKind::Text, "Text");
-                                ui.selectable_value(&mut f.kind, FieldKind::Hidden, "Hidden");
-                                ui.selectable_value(&mut f.kind, FieldKind::Boolean, "Yes/No");
-                            });
+                            ui.add(
+                                egui::TextEdit::singleline(&mut f.value)
+                                    .password(f.kind == FieldKind::Hidden)
+                                    .hint_text("Value")
+                                    .desired_width((avail - 120.0 - 100.0 - 40.0 - 24.0).max(60.0))
+                                    .margin(Margin::symmetric(12, 9)),
+                            );
+                            egui::ComboBox::from_id_salt(("fkind", i))
+                                .selected_text(match f.kind {
+                                    FieldKind::Text => "Text",
+                                    FieldKind::Hidden => "Hidden",
+                                    FieldKind::Boolean => "Yes/No",
+                                })
+                                .width(70.0)
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut f.kind, FieldKind::Text, "Text");
+                                    ui.selectable_value(&mut f.kind, FieldKind::Hidden, "Hidden");
+                                    ui.selectable_value(&mut f.kind, FieldKind::Boolean, "Yes/No");
+                                });
                             if w::icon_btn(ui, Icon::Close, "Remove").clicked() {
                                 remove = Some(i);
                             }
@@ -1490,4 +1613,3 @@ pub fn gen_controls(ui: &mut egui::Ui, g: &mut GenState) {
         g.regenerate();
     }
 }
-

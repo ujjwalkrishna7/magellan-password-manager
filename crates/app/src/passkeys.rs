@@ -113,7 +113,19 @@ impl App {
                         let sel = ui_state.sel == i;
                         let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 52.0), egui::Sense::click());
                         let p = theme::pal();
-                        ui.painter().rect(rect, egui::CornerRadius::same(theme::R_MD + 2), if sel { p.accent_soft } else if resp.hovered() { p.surface_hi } else { p.input }, egui::Stroke::new(1.0, if sel { p.accent } else { p.border }), egui::StrokeKind::Inside);
+                        ui.painter().rect(
+                            rect,
+                            egui::CornerRadius::same(theme::R_MD + 2),
+                            if sel {
+                                p.accent_soft
+                            } else if resp.hovered() {
+                                p.surface_hi
+                            } else {
+                                p.input
+                            },
+                            egui::Stroke::new(1.0, if sel { p.accent } else { p.border }),
+                            egui::StrokeKind::Inside,
+                        );
                         w::paint_avatar(ui.painter(), egui::Rect::from_min_size(rect.left_top() + egui::vec2(10.0, 8.0), egui::vec2(36.0, 36.0)), &c.item_name, magellan_core::model::ItemKind::Login);
                         ui.painter().text(rect.left_top() + egui::vec2(58.0, 17.0), Align2::LEFT_CENTER, who, theme::font_semi(theme::FS_BODY), p.text);
                         ui.painter().text(rect.left_top() + egui::vec2(58.0, 35.0), Align2::LEFT_CENTER, &c.item_name, theme::font_body(12.0), p.muted);

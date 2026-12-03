@@ -291,6 +291,8 @@ pub struct App {
     pub session: Option<Session>,
     pub kit: Option<(String, Zeroizing<String>)>,
     pub toast: Option<(String, Instant, bool)>,
+    /// Extension version whose "update available" alert the user closed (shown again for a different one).
+    pub ext_update_hidden: Option<String>,
     pub clipboard: Option<arboard::Clipboard>,
     pub clip_clear: Option<(Instant, Zeroizing<String>)>,
     pub last_input: Instant,
@@ -324,6 +326,7 @@ impl App {
             session: None,
             kit: None,
             toast: None,
+            ext_update_hidden: None,
             clipboard: arboard::Clipboard::new().ok(),
             clip_clear: None,
             tray: crate::tray::start(cc.egui_ctx.clone()),
@@ -747,7 +750,13 @@ impl App {
                 })
                 .map(|m| {
                     let host = m.uris.first().map(|u| magellan_core::uri::display_host(&u.uri)).unwrap_or_default();
-                    let sub = if !m.username.is_empty() { m.username.clone() } else if !host.is_empty() { host.clone() } else { m.kind.label().to_string() };
+                    let sub = if !m.username.is_empty() {
+                        m.username.clone()
+                    } else if !host.is_empty() {
+                        host.clone()
+                    } else {
+                        m.kind.label().to_string()
+                    };
                     let haystack = format!("{} {} {}", m.name, m.username, m.uris.iter().map(|u| u.uri.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
                     Row { id: m.id.clone(), name: m.name.clone(), sub, kind: m.kind, has_passkey: m.has_passkey, favorite: m.favorite, haystack }
                 })

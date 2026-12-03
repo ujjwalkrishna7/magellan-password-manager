@@ -34,7 +34,8 @@ impl HealthReport {
             return 100;
         }
         let n = self.logins_checked as f64;
-        let penalty = (self.weak.len() as f64 * 3.0 + self.reused_count() as f64 * 2.0 + self.empty_password.len() as f64 * 3.0 + self.insecure_uri.len() as f64 * 1.0 + self.old.len() as f64 * 0.5) / (n * 3.0);
+        let penalty =
+            (self.weak.len() as f64 * 3.0 + self.reused_count() as f64 * 2.0 + self.empty_password.len() as f64 * 3.0 + self.insecure_uri.len() as f64 * 1.0 + self.old.len() as f64 * 0.5) / (n * 3.0);
         ((1.0 - penalty.min(1.0)) * 100.0).round() as u8
     }
 }

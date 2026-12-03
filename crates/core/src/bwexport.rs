@@ -95,9 +95,7 @@ fn derive(password: &str, root: &Value) -> Result<EncKeys> {
             }
             let salt_hash = Sha256::digest(salt.as_bytes());
             let params = Params::new((m * 1024) as u32, t as u32, p as u32, Some(32)).map_err(|_| bad("invalid Argon2 parameters"))?;
-            Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
-                .hash_password_into(password.as_bytes(), &salt_hash, &mut *master)
-                .map_err(|_| bad("Argon2 failed"))?;
+            Argon2::new(Algorithm::Argon2id, Version::V0x13, params).hash_password_into(password.as_bytes(), &salt_hash, &mut *master).map_err(|_| bad("Argon2 failed"))?;
         }
         _ => return Err(bad("export uses an unknown key-derivation type")),
     }

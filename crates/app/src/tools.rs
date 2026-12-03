@@ -90,7 +90,13 @@ impl App {
                 let mut job = egui::text::LayoutJob::default();
                 let p = pal();
                 for ch in out.chars() {
-                    let color = if ch.is_ascii_digit() { p.accent } else if ch.is_alphabetic() { p.text } else { p.brass };
+                    let color = if ch.is_ascii_digit() {
+                        p.accent
+                    } else if ch.is_alphabetic() {
+                        p.text
+                    } else {
+                        p.brass
+                    };
                     job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: theme::font_mono(19.0), color, ..Default::default() });
                 }
                 ui.add(egui::Label::new(job).wrap().selectable(false));
@@ -127,7 +133,13 @@ impl App {
             let s = self.session.as_ref().unwrap();
             if let Some(h) = &s.health {
                 let score = h.score();
-                let (col, verdict, tone) = if score >= 85 { (p.ok, "Looking strong", Tone::Ok) } else if score >= 60 { (p.warn, "Room to improve", Tone::Warn) } else { (p.danger, "Needs attention", Tone::Danger) };
+                let (col, verdict, tone) = if score >= 85 {
+                    (p.ok, "Looking strong", Tone::Ok)
+                } else if score >= 60 {
+                    (p.warn, "Room to improve", Tone::Warn)
+                } else {
+                    (p.danger, "Needs attention", Tone::Danger)
+                };
                 let issues = h.weak.len() + h.reused.iter().map(|g| g.len()).sum::<usize>() + h.empty_password.len() + h.insecure_uri.len() + h.old.len();
                 w::card(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -138,7 +150,13 @@ impl App {
                             ui.add_space(theme::S8);
                             w::badge(ui, verdict, tone);
                             ui.label(theme::heading("Security score"));
-                            ui.label(theme::muted(format!("{} login{} checked, {} issue{} found", h.logins_checked, if h.logins_checked == 1 { "" } else { "s" }, issues, if issues == 1 { "" } else { "s" })));
+                            ui.label(theme::muted(format!(
+                                "{} login{} checked, {} issue{} found",
+                                h.logins_checked,
+                                if h.logins_checked == 1 { "" } else { "s" },
+                                issues,
+                                if issues == 1 { "" } else { "s" }
+                            )));
                             ui.add_space(theme::S4);
                             if Btn::new("Re-run check").icon(Icon::Refresh).small().show(ui).clicked() {
                                 rerun = true;
@@ -379,8 +397,17 @@ impl App {
         if let Some(s) = self.session.as_mut().filter(|s| s.sync.needs_creds) {
             w::card_titled(ui, Some(Icon::Key), "Credentials changed on another device", |ui| {
                 ui.spacing_mut().item_spacing.y = theme::S8;
-                ui.add(egui::Label::new(theme::muted("The sync file was re-encrypted with a new master password or Secret Key. Enter the NEW credentials to keep syncing. This vault is then re-encrypted with them too.")).wrap());
-                w::inline_message(ui, Tone::Warn, "Only continue if you changed them yourself. If you did not, someone else may have access to your sync folder: stop syncing and change your credentials.");
+                ui.add(
+                    egui::Label::new(theme::muted(
+                        "The sync file was re-encrypted with a new master password or Secret Key. Enter the NEW credentials to keep syncing. This vault is then re-encrypted with them too.",
+                    ))
+                    .wrap(),
+                );
+                w::inline_message(
+                    ui,
+                    Tone::Warn,
+                    "Only continue if you changed them yourself. If you did not, someone else may have access to your sync folder: stop syncing and change your credentials.",
+                );
                 w::labeled_field(ui, "Username", &mut s.sync.adopt_user, "Username");
                 let mut show = false;
                 w::labeled(ui, "New master password", |ui| w::field_password(ui, &mut s.sync.adopt_pw, "New master password", &mut show));
@@ -419,7 +446,10 @@ impl App {
             ui.spacing_mut().item_spacing.y = theme::S8;
             for (icon, t) in [
                 (Icon::Lock, "Two independent ciphers in a cascade: AES-256-GCM-SIV inside XChaCha20-Poly1305. Both are 256-bit symmetric ciphers, which stay secure against quantum computers."),
-                (Icon::Key, "Keys come from Argon2id (memory-hard) over your username, master password AND a 256-bit Secret Key that is never stored in the cloud. A stolen dump cannot be brute-forced."),
+                (
+                    Icon::Key,
+                    "Keys come from Argon2id (memory-hard) over your username, master password AND a 256-bit Secret Key that is never stored in the cloud. A stolen dump cannot be brute-forced.",
+                ),
                 (Icon::Note, "Names, URLs, timestamps and item counts are all inside the encryption; the file is padded to hide its size."),
                 (Icon::Sync, "Merging is per item, newest change wins. If both PCs edited the same item, the older edit is kept as a copy. Deletions sync too."),
             ] {
@@ -439,7 +469,9 @@ impl App {
             }
         }
         if create_new {
-            if let Some(p) = rfd::FileDialog::new().add_filter("Magellan vault", &["mgv"]).set_file_name("magellan-sync.mgv").set_title("Create the sync file (e.g. in your Google Drive folder)").save_file() {
+            if let Some(p) =
+                rfd::FileDialog::new().add_filter("Magellan vault", &["mgv"]).set_file_name("magellan-sync.mgv").set_title("Create the sync file (e.g. in your Google Drive folder)").save_file()
+            {
                 self.cfg.sync_path = Some(p);
                 self.cfg.last_sync_ms = 0;
                 let _ = self.cfg.save();
@@ -494,7 +526,9 @@ impl App {
     /// local vault under them, then sync normally.
     fn adopt_remote_credentials(&mut self) {
         let Some(path) = self.cfg.sync_path.clone() else { return };
-        let Some((user, pw, sk_text, old_sk)) = self.session.as_ref().map(|s| (s.sync.adopt_user.trim().to_string(), s.sync.adopt_pw.clone(), s.sync.adopt_sk.clone(), s.secret_key.clone())) else { return };
+        let Some((user, pw, sk_text, old_sk)) = self.session.as_ref().map(|s| (s.sync.adopt_user.trim().to_string(), s.sync.adopt_pw.clone(), s.sync.adopt_sk.clone(), s.secret_key.clone())) else {
+            return;
+        };
         let set_err = |app: &mut App, m: String| {
             if let Some(s) = app.session.as_mut() {
                 s.sync.adopt_err = Some(m);
@@ -564,7 +598,10 @@ impl App {
         match self.sync_run(apply) {
             Ok(r) => {
                 if apply {
-                    self.toast(if r.is_in_sync() { "Already in sync".to_string() } else { format!("Synced: {} from file, {} to file", r.pulled_new + r.pulled_updated, r.pushed_new + r.pushed_updated) }, false);
+                    self.toast(
+                        if r.is_in_sync() { "Already in sync".to_string() } else { format!("Synced: {} from file, {} to file", r.pulled_new + r.pulled_updated, r.pushed_new + r.pushed_updated) },
+                        false,
+                    );
                 } else if let Some(s) = self.session.as_mut() {
                     s.sync.preview = Some(r);
                     s.sync.error = None;
@@ -780,7 +817,10 @@ impl App {
                 Ok(json) => match std::fs::write(&p, &*json) {
                     Ok(()) => {
                         if let Some(s) = self.session.as_mut() {
-                            s.modal = Some(Modal::Info { title: "Plain-text export written".into(), body: format!("{}\n\nThis file contains ALL your passwords unencrypted. Delete it as soon as you have imported it elsewhere.", p.display()) });
+                            s.modal = Some(Modal::Info {
+                                title: "Plain-text export written".into(),
+                                body: format!("{}\n\nThis file contains ALL your passwords unencrypted. Delete it as soon as you have imported it elsewhere.", p.display()),
+                            });
                         }
                     }
                     Err(e) => self.toast(format!("Export failed: {e}"), true),
@@ -869,101 +909,139 @@ impl App {
         }
 
         // Step 1
-        step_card(ui, 1, "Install the extension files", "Magellan writes its browser extension to a folder you can pick in the next step.", if files_ok { StepState::Done } else { StepState::Current }, |ui| {
-            ui.horizontal(|ui| {
-                if Btn::new(if files_ok { "Reinstall files" } else { "Install extension files" }).kind(if files_ok { BtnKind::Secondary } else { BtnKind::Primary }).icon(Icon::Import).show(ui).clicked() {
-                    install_files = true;
-                }
-            });
-            if let Some((m, err)) = &self.session.as_ref().unwrap().browser.files_msg {
-                w::inline_message(ui, if *err { Tone::Danger } else { Tone::Ok }, m);
-            }
-            if files_ok {
-                theme::well().show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        icons::show(ui, Icon::Folder, 16.0, p.brass);
-                        ui.add(egui::Label::new(theme::mono(dir.display().to_string()).size(12.0)).wrap().selectable(false));
-                    });
-                });
+        step_card(
+            ui,
+            1,
+            "Install the extension files",
+            "Magellan writes its browser extension to a folder you can pick in the next step.",
+            if files_ok { StepState::Done } else { StepState::Current },
+            |ui| {
                 ui.horizontal(|ui| {
-                    if Btn::new("Copy path").icon(Icon::Copy).small().show(ui).clicked() {
-                        copy_dir = true;
-                    }
-                    if Btn::new("Open folder").icon(Icon::Folder).small().show(ui).clicked() {
-                        open_dir = true;
+                    if Btn::new(if files_ok { "Reinstall files" } else { "Install extension files" })
+                        .kind(if files_ok { BtnKind::Secondary } else { BtnKind::Primary })
+                        .icon(Icon::Import)
+                        .show(ui)
+                        .clicked()
+                    {
+                        install_files = true;
                     }
                 });
-            }
-        });
+                if let Some((m, err)) = &self.session.as_ref().unwrap().browser.files_msg {
+                    w::inline_message(ui, if *err { Tone::Danger } else { Tone::Ok }, m);
+                }
+                if files_ok {
+                    theme::well().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            icons::show(ui, Icon::Folder, 16.0, p.brass);
+                            ui.add(egui::Label::new(theme::mono(dir.display().to_string()).size(12.0)).wrap().selectable(false));
+                        });
+                    });
+                    ui.horizontal(|ui| {
+                        if Btn::new("Copy path").icon(Icon::Copy).small().show(ui).clicked() {
+                            copy_dir = true;
+                        }
+                        if Btn::new("Open folder").icon(Icon::Folder).small().show(ui).clicked() {
+                            open_dir = true;
+                        }
+                    });
+                }
+            },
+        );
 
         // Step 2
         let opened = self.session.as_ref().unwrap().browser.opened_page;
         let kind = self.cfg.browser;
-        step_card(ui, 2, "Load it in your browser", "Chrome calls this 'loading an unpacked extension'. You only do it once.", if connected || registered && opened { StepState::Done } else if files_ok { StepState::Current } else { StepState::Todo }, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(theme::caption("Browser"));
-                let mut k = self.cfg.browser;
-                if w::segmented(ui, &mut k, &BrowserKind::ALL.map(|b| (b, b.label()))) {
-                    self.cfg.browser = k;
-                    let _ = self.cfg.save();
-                }
-            });
-            if Btn::primary(&format!("Open {} extensions page", kind.label())).icon(Icon::External).show(ui).clicked() {
-                open_page = true;
-            }
-            ui.label(theme::caption(format!("Opens {} in the browser.", kind.extensions_url())));
-            ui.add_space(theme::S4);
-            let folder_name = dir.display().to_string();
-            for (i, (title, body)) in [
-                ("Turn on Developer mode", "Switch on the 'Developer mode' toggle in the top-right corner of the page."),
-                ("Click 'Load unpacked'", "A new row of buttons appears at the top-left. Choose Load unpacked."),
-                ("Choose the Magellan folder", "Pick the folder from step 1. Tip: paste the copied path into the folder box."),
-                ("Pin the extension (optional)", "Click the puzzle-piece icon in the toolbar, then the pin next to Magellan."),
-            ]
-            .iter()
-            .enumerate()
-            {
-                ui.horizontal_top(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
-                    ui.painter().circle_filled(rect.center(), 10.0, p.surface_hi);
-                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, (i + 1).to_string(), theme::font_semi(11.5), p.muted);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.label(theme::semi(*title));
-                        ui.add(egui::Label::new(theme::caption(*body)).wrap());
-                        illustration(ui, i, kind, &folder_name);
-                    });
+        step_card(
+            ui,
+            2,
+            "Load it in your browser",
+            "Chrome calls this 'loading an unpacked extension'. You only do it once.",
+            if connected || registered && opened {
+                StepState::Done
+            } else if files_ok {
+                StepState::Current
+            } else {
+                StepState::Todo
+            },
+            |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(theme::caption("Browser"));
+                    let mut k = self.cfg.browser;
+                    if w::segmented(ui, &mut k, &BrowserKind::ALL.map(|b| (b, b.label()))) {
+                        self.cfg.browser = k;
+                        let _ = self.cfg.save();
+                    }
                 });
-            }
-        });
+                if Btn::primary(&format!("Open {} extensions page", kind.label())).icon(Icon::External).show(ui).clicked() {
+                    open_page = true;
+                }
+                ui.label(theme::caption(format!("Opens {} in the browser.", kind.extensions_url())));
+                ui.add_space(theme::S4);
+                let folder_name = dir.display().to_string();
+                for (i, (title, body)) in [
+                    ("Turn on Developer mode", "Switch on the 'Developer mode' toggle in the top-right corner of the page."),
+                    ("Click 'Load unpacked'", "A new row of buttons appears at the top-left. Choose Load unpacked."),
+                    ("Choose the Magellan folder", "Pick the folder from step 1. Tip: paste the copied path into the folder box."),
+                    ("Pin the extension (optional)", "Click the puzzle-piece icon in the toolbar, then the pin next to Magellan."),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    ui.horizontal_top(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
+                        ui.painter().circle_filled(rect.center(), 10.0, p.surface_hi);
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, (i + 1).to_string(), theme::font_semi(11.5), p.muted);
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            ui.label(theme::semi(*title));
+                            ui.add(egui::Label::new(theme::caption(*body)).wrap());
+                            illustration(ui, i, kind, &folder_name);
+                        });
+                    });
+                }
+            },
+        );
 
         // Step 3
-        step_card(ui, 3, "Connect Magellan to the browser", "Registers Magellan's secure bridge for the browsers on this PC. Only your user account is touched, no admin rights needed.", if connected { StepState::Done } else if registered { StepState::Current } else if files_ok { StepState::Current } else { StepState::Todo }, |ui| {
-            ui.horizontal(|ui| {
-                if Btn::new(if registered { "Reconnect" } else { "Connect" }).kind(if registered { BtnKind::Secondary } else { BtnKind::Primary }).icon(Icon::Sync).show(ui).clicked() {
-                    connect = true;
+        step_card(
+            ui,
+            3,
+            "Connect Magellan to the browser",
+            "Registers Magellan's secure bridge for the browsers on this PC. Only your user account is touched, no admin rights needed.",
+            if connected {
+                StepState::Done
+            } else if registered || files_ok {
+                StepState::Current
+            } else {
+                StepState::Todo
+            },
+            |ui| {
+                ui.horizontal(|ui| {
+                    if Btn::new(if registered { "Reconnect" } else { "Connect" }).kind(if registered { BtnKind::Secondary } else { BtnKind::Primary }).icon(Icon::Sync).show(ui).clicked() {
+                        connect = true;
+                    }
+                    if registered {
+                        w::badge(ui, "Registered", Tone::Ok);
+                    }
+                });
+                if let Some((m, err)) = &self.session.as_ref().unwrap().browser.connect_msg {
+                    w::inline_message(ui, if *err { Tone::Danger } else { Tone::Ok }, m);
                 }
-                if registered {
-                    w::badge(ui, "Registered", Tone::Ok);
-                }
-            });
-            if let Some((m, err)) = &self.session.as_ref().unwrap().browser.connect_msg {
-                w::inline_message(ui, if *err { Tone::Danger } else { Tone::Ok }, m);
-            }
-            ui.horizontal(|ui| {
-                if connected {
-                    w::status_dot(ui, p.ok);
-                    ui.label(RichText::new("Connected").color(p.ok));
-                } else if registered {
-                    w::spinner(ui, 16.0, p.brass, 250);
-                    ui.label(theme::muted("Waiting for the browser... open any page in the browser."));
-                } else {
-                    w::status_dot(ui, p.faint);
-                    ui.label(theme::muted("Not registered yet."));
-                }
-            });
-        });
+                ui.horizontal(|ui| {
+                    if connected {
+                        w::status_dot(ui, p.ok);
+                        ui.label(RichText::new("Connected").color(p.ok));
+                    } else if registered {
+                        w::spinner(ui, 16.0, p.brass, 250);
+                        ui.label(theme::muted("Waiting for the browser... open any page in the browser."));
+                    } else {
+                        w::status_dot(ui, p.faint);
+                        ui.label(theme::muted("Not registered yet."));
+                    }
+                });
+            },
+        );
 
         // Step 4
         step_card(ui, 4, "Try it", "You are set. Here is what to expect.", if connected { StepState::Current } else { StepState::Todo }, |ui| {
@@ -1110,11 +1188,14 @@ impl App {
             changed |= w::pref_toggle(ui, "Keep running in the system tray", "Closing the window hides Magellan instead of quitting, so browser autofill keeps working.", &mut self.cfg.close_to_tray);
             w::divider(ui);
             w::pref_row(ui, "Clear clipboard after", "Copied passwords are wiped from the clipboard.", |ui| {
-                egui::ComboBox::from_id_salt("clip").selected_text(if self.cfg.clipboard_clear_secs == 0 { "never".to_string() } else { format!("{} s", self.cfg.clipboard_clear_secs) }).width(110.0).show_ui(ui, |ui| {
-                    for m in [10u32, 20, 30, 60, 0] {
-                        changed |= ui.selectable_value(&mut self.cfg.clipboard_clear_secs, m, if m == 0 { "never".into() } else { format!("{m} s") }).changed();
-                    }
-                });
+                egui::ComboBox::from_id_salt("clip")
+                    .selected_text(if self.cfg.clipboard_clear_secs == 0 { "never".to_string() } else { format!("{} s", self.cfg.clipboard_clear_secs) })
+                    .width(110.0)
+                    .show_ui(ui, |ui| {
+                        for m in [10u32, 20, 30, 60, 0] {
+                            changed |= ui.selectable_value(&mut self.cfg.clipboard_clear_secs, m, if m == 0 { "never".into() } else { format!("{m} s") }).changed();
+                        }
+                    });
             });
             w::divider(ui);
             changed |= w::pref_toggle(ui, "Hide from screenshots and screen sharing", "", &mut self.cfg.hide_from_capture);
@@ -1161,10 +1242,14 @@ impl App {
         w::card_titled(ui, Some(Icon::ShieldCheck), "Encryption summary", |ui| {
             let hdr = self.with_vault(|v| v.header().clone());
             if let Some(h) = hdr {
-                ui.label(theme::mono(format!("Vault {}  Argon2id {} MiB x {} passes x {} lanes  epoch {}", &h.vault_id[..8], h.kdf.m_kib / 1024, h.kdf.t, h.kdf.p, h.epoch)).size(11.5).color(pal().muted));
+                ui.label(
+                    theme::mono(format!("Vault {}  Argon2id {} MiB x {} passes x {} lanes  epoch {}", &h.vault_id[..8], h.kdf.m_kib / 1024, h.kdf.t, h.kdf.p, h.epoch)).size(11.5).color(pal().muted),
+                );
             }
             ui.add(egui::Label::new(theme::muted("Vault: AES-256-GCM-SIV + XChaCha20-Poly1305 cascade, HKDF-SHA512, Argon2id + 256-bit Secret Key.")).wrap());
-            ui.add(egui::Label::new(theme::muted("Browser channel: ML-KEM-1024 (FIPS 203) + pre-shared key, XChaCha20-Poly1305 frames. No RSA / ECC protects your vault or the browser channel.")).wrap());
+            ui.add(
+                egui::Label::new(theme::muted("Browser channel: ML-KEM-1024 (FIPS 203) + pre-shared key, XChaCha20-Poly1305 frames. No RSA / ECC protects your vault or the browser channel.")).wrap(),
+            );
             ui.add(egui::Label::new(theme::muted("Passkeys sign with ES256 (ECDSA P-256) because that is what websites accept today; that part is not quantum-resistant.")).wrap());
             ui.add(egui::Label::new(theme::muted(format!("Magellan {}", env!("CARGO_PKG_VERSION")))).wrap());
         });
@@ -1177,7 +1262,11 @@ impl App {
         });
         if delete_vault {
             if let Some(s) = self.session.as_mut() {
-                s.modal = Some(Modal::Ask { title: "Delete local vault?".into(), body: "Removes the vault file from this PC. Your sync file / other devices are untouched. Without a copy you will lose your data.".into(), action: ConfirmAction::DeleteLocalVault });
+                s.modal = Some(Modal::Ask {
+                    title: "Delete local vault?".into(),
+                    body: "Removes the vault file from this PC. Your sync file / other devices are untouched. Without a copy you will lose your data.".into(),
+                    action: ConfirmAction::DeleteLocalVault,
+                });
             }
         }
     }
@@ -1231,7 +1320,15 @@ impl App {
         use zeroize::Zeroizing;
         let (cur, user, pw, pw2, rotate, old_user, old_sk) = {
             let s = self.session.as_ref().unwrap();
-            (Zeroizing::new(s.settings.cur_pw.clone()), s.settings.new_user.trim().to_string(), Zeroizing::new(s.settings.new_pw.clone()), Zeroizing::new(s.settings.new_pw2.clone()), s.settings.rotate_key, s.username.clone(), s.secret_key.clone())
+            (
+                Zeroizing::new(s.settings.cur_pw.clone()),
+                s.settings.new_user.trim().to_string(),
+                Zeroizing::new(s.settings.new_pw.clone()),
+                Zeroizing::new(s.settings.new_pw2.clone()),
+                s.settings.rotate_key,
+                s.username.clone(),
+                s.secret_key.clone(),
+            )
         };
         let fail = |app: &mut App, m: &str| {
             if let Some(s) = app.session.as_mut() {

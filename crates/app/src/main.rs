@@ -2,9 +2,9 @@
 
 mod app;
 mod config;
-mod icons;
 #[cfg(debug_assertions)]
 mod debug;
+mod icons;
 mod lockui;
 mod logo;
 mod net;
@@ -12,8 +12,8 @@ mod passkeys;
 mod platform;
 mod server;
 mod theme;
-mod tray;
 mod tools;
+mod tray;
 mod views;
 mod widgets;
 
@@ -81,12 +81,16 @@ fn main() -> eframe::Result {
     if let Err(e) = server::start(shared.clone(), dir.clone()) {
         eprintln!("browser integration unavailable: {e}");
     }
+    // After an app update, bring the on-disk extension folder up to date (no-op if never set up).
+    platform::refresh_stale_extension();
 
     let options = eframe::NativeOptions {
-        viewport: {
-            let vb = egui::ViewportBuilder::default().with_visible(!started_minimized()).with_inner_size(initial_size()).with_min_inner_size([860.0, 540.0]).with_title(app::WINDOW_TITLE).with_icon(std::sync::Arc::new(logo::icon_data(256)));
-            vb
-        },
+        viewport: egui::ViewportBuilder::default()
+            .with_visible(!started_minimized())
+            .with_inner_size(initial_size())
+            .with_min_inner_size([860.0, 540.0])
+            .with_title(app::WINDOW_TITLE)
+            .with_icon(std::sync::Arc::new(logo::icon_data(256))),
         ..Default::default()
     };
     let result = eframe::run_native(app::WINDOW_TITLE, options, Box::new(move |cc| Ok(Box::new(app::App::new(cc, cfg, shared)))));

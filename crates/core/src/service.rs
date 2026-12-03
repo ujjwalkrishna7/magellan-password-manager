@@ -23,10 +23,43 @@ pub struct PendingSave {
     pub existing_id: Option<String>,
 }
 
+/// Parse a Chrome-style extension version (`1.2.3`, one to four numeric parts) for comparison.
+pub fn parse_version(s: &str) -> Option<Vec<u64>> {
+    if s.is_empty() || s.len() > 32 {
+        return None;
+    }
+    let parts: Vec<&str> = s.split('.').collect();
+    if parts.len() > 4 {
+        return None;
+    }
+    parts.iter().map(|p| if !p.is_empty() && p.len() <= 9 && p.bytes().all(|b| b.is_ascii_digit()) { p.parse().ok() } else { None }).collect()
+}
+
+/// True when the extension reports a version older than the one bundled with the app. Anything that
+/// cannot be parsed, and any extension that is newer, is not flagged.
+pub fn extension_outdated(reported: &str, bundled: &str) -> bool {
+    match (parse_version(reported), parse_version(bundled)) {
+        (Some(mut r), Some(mut b)) => {
+            let n = r.len().max(b.len());
+            r.resize(n, 0);
+            b.resize(n, 0);
+            r < b
+        }
+        _ => false,
+    }
+}
+
 pub fn handle(vault: Option<&Vault>, req: Request, unix_now: u64) -> (Response, Option<PendingSave>) {
     let version = env!("CARGO_PKG_VERSION").to_string();
     if let Request::Status = req {
-        return (Response::Status { locked: vault.is_none(), version }, None);
+        return (Response::Status { locked: vault.is_none(), version, ext_update: false }, None);
+    }
+    if let Request::Hello { version: reported } = &req {
+        // The app (which tracks the connected extension) fills in `ext_update`; here we only validate.
+        return match parse_version(reported) {
+            Some(_) => (Response::Status { locked: vault.is_none(), version, ext_update: false }, None),
+            None => (Response::err("bad_request", "Invalid version."), None),
+        };
     }
     if let Request::Generate { length, symbols } = &req {
         // Generating needs no vault access, so it works even while locked.
@@ -73,7 +106,7 @@ pub fn handle(vault: Option<&Vault>, req: Request, unix_now: u64) -> (Response, 
         Request::PasskeyCreate { .. } | Request::PasskeyGet { .. } | Request::PasskeyPoll { .. } | Request::PasskeyCancel { .. } => {
             (Response::err("bad_request", "passkey requests are handled by passkey_flow"), None)
         }
-        Request::Status | Request::Generate { .. } => unreachable!("handled above"),
+        Request::Status | Request::Hello { .. } | Request::Generate { .. } => unreachable!("handled above"),
     }
 }
 
@@ -106,8 +139,40 @@ mod tests {
     }
 
     #[test]
+    fn extension_version_comparison() {
+        assert!(extension_outdated("0.2.0", "0.2.1"));
+        assert!(extension_outdated("0.1.9", "0.2.0"));
+        assert!(extension_outdated("0.2", "0.2.1"), "missing parts count as zero");
+        assert!(!extension_outdated("0.2.1", "0.2.1"));
+        assert!(!extension_outdated("0.2.1.0", "0.2.1"));
+        assert!(!extension_outdated("0.3.0", "0.2.1"), "a newer extension is not flagged");
+        assert!(!extension_outdated("1.0.0", "0.9.9"));
+        for junk in ["", "abc", "1..2", "1.2.3.4.5", "-1.0.0", "1.2.3-beta", "99999999999.0.0", &"1.".repeat(40)] {
+            assert!(!extension_outdated(junk, "0.2.1"), "{junk:?}");
+            assert!(parse_version(junk).is_none(), "{junk:?}");
+        }
+    }
+
+    #[test]
+    fn hello_validates_the_version_and_works_while_locked() {
+        let (v, _) = vault();
+        assert!(matches!(handle(None, Request::Hello { version: "0.2.1".into() }, 0).0, Response::Status { locked: true, ext_update: false, .. }));
+        assert!(matches!(handle(Some(&v), Request::Hello { version: "0.2.1".into() }, 0).0, Response::Status { locked: false, .. }));
+        for bad in ["", "x", "1.2.3.4.5", "<script>"] {
+            assert!(matches!(handle(None, Request::Hello { version: bad.into() }, 0).0, Response::Error { .. }), "{bad:?}");
+        }
+        let r: Request = serde_json::from_str(r#"{"t":"hello","version":"0.2.1"}"#).unwrap();
+        assert_eq!(r, Request::Hello { version: "0.2.1".into() });
+        assert!(serde_json::from_str::<Request>(r#"{"t":"hello","version":"1","x":1}"#).is_err());
+    }
+
+    #[test]
     fn locked_vault_refuses_everything_sensitive() {
-        for r in [q("https://github.com"), Request::Fill { id: "x".into(), url: "https://github.com".into() }, Request::SaveLogin { url: "https://a.com".into(), username: "u".into(), password: "p".into() }] {
+        for r in [
+            q("https://github.com"),
+            Request::Fill { id: "x".into(), url: "https://github.com".into() },
+            Request::SaveLogin { url: "https://a.com".into(), username: "u".into(), password: "p".into() },
+        ] {
             match handle(None, r, 0).0 {
                 Response::Error { code, .. } => assert_eq!(code, "locked"),
                 other => panic!("expected locked error, got {other:?}"),

@@ -124,17 +124,54 @@ impl<'a> Btn<'a> {
             let down = resp.is_pointer_button_down_on() && self.enabled;
             let hov = resp.hovered() && self.enabled;
             let (fill, stroke, fg) = match self.kind {
-                BtnKind::Primary => (if down { p.accent_lo } else if hov { p.accent_hi } else { p.accent }, Stroke::NONE, p.on_accent),
+                BtnKind::Primary => (
+                    if down {
+                        p.accent_lo
+                    } else if hov {
+                        p.accent_hi
+                    } else {
+                        p.accent
+                    },
+                    Stroke::NONE,
+                    p.on_accent,
+                ),
                 BtnKind::Secondary => (
-                    if down { theme::mix(p.surface_hi, p.text, 0.14) } else if hov { theme::mix(p.surface_hi, p.text, 0.07) } else { p.surface_hi },
+                    if down {
+                        theme::mix(p.surface_hi, p.text, 0.14)
+                    } else if hov {
+                        theme::mix(p.surface_hi, p.text, 0.07)
+                    } else {
+                        p.surface_hi
+                    },
                     Stroke::new(1.0, if hov { p.border_strong } else { p.border }),
                     p.text,
                 ),
-                BtnKind::Ghost => (if down { theme::mix(p.surface_hi, p.text, 0.10) } else if hov { p.surface_hi } else { Color32::TRANSPARENT }, Stroke::NONE, if hov { p.text } else { p.muted }),
+                BtnKind::Ghost => (
+                    if down {
+                        theme::mix(p.surface_hi, p.text, 0.10)
+                    } else if hov {
+                        p.surface_hi
+                    } else {
+                        Color32::TRANSPARENT
+                    },
+                    Stroke::NONE,
+                    if hov { p.text } else { p.muted },
+                ),
                 BtnKind::Danger => (if down || hov { theme::alpha(p.danger, 60) } else { p.danger_soft }, Stroke::new(1.0, theme::alpha(p.danger, if hov { 150 } else { 90 })), p.danger),
-                BtnKind::DangerSolid => (if down { theme::mix(p.danger, Color32::BLACK, 0.2) } else if hov { theme::mix(p.danger, Color32::WHITE, 0.12) } else { p.danger }, Stroke::NONE, Color32::from_rgb(0x2a, 0x08, 0x05)),
+                BtnKind::DangerSolid => (
+                    if down {
+                        theme::mix(p.danger, Color32::BLACK, 0.2)
+                    } else if hov {
+                        theme::mix(p.danger, Color32::WHITE, 0.12)
+                    } else {
+                        p.danger
+                    },
+                    Stroke::NONE,
+                    Color32::from_rgb(0x2a, 0x08, 0x05),
+                ),
             };
-            let (fill, stroke, fg) = if self.enabled { (fill, stroke, fg) } else { (theme::mix(p.surface_hi, p.bg, 0.35), if self.kind == BtnKind::Ghost { Stroke::NONE } else { Stroke::new(1.0, p.border) }, p.faint) };
+            let (fill, stroke, fg) =
+                if self.enabled { (fill, stroke, fg) } else { (theme::mix(p.surface_hi, p.bg, 0.35), if self.kind == BtnKind::Ghost { Stroke::NONE } else { Stroke::new(1.0, p.border) }, p.faint) };
             let fade = |c: Color32| c;
             ui.painter().rect(rect, CornerRadius::same(theme::R_MD), fade(fill), Stroke::new(stroke.width, fade(stroke.color)), StrokeKind::Inside);
             let content_w = galley.size().x + if self.icon.is_some() { isz + if self.text.is_empty() { 0.0 } else { 7.0 } } else { 0.0 };
@@ -255,7 +292,17 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
         let (bg, stroke) = if *on { (p.accent, Stroke::NONE) } else { (p.surface_hi, Stroke::new(1.0, if resp.hovered() { p.border_strong } else { p.border })) };
         ui.painter().rect(rect, CornerRadius::same(11), bg, stroke, StrokeKind::Inside);
         let kx = if *on { rect.right() - 11.0 } else { rect.left() + 11.0 };
-        ui.painter().circle_filled(Pos2::new(kx, rect.center().y), 8.0, if *on { p.on_accent } else if p.dark { theme::mix(p.muted, p.text, 0.3) } else { Color32::WHITE });
+        ui.painter().circle_filled(
+            Pos2::new(kx, rect.center().y),
+            8.0,
+            if *on {
+                p.on_accent
+            } else if p.dark {
+                theme::mix(p.muted, p.text, 0.3)
+            } else {
+                Color32::WHITE
+            },
+        );
         if !*on && !p.dark {
             ui.painter().circle_stroke(Pos2::new(kx, rect.center().y), 8.0, Stroke::new(1.0, p.border_strong));
         }
@@ -336,7 +383,13 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
         } else if resp.hovered() {
             ui.painter().rect_filled(seg, CornerRadius::same(8), p.surface_hi);
         }
-        let col = if sel { p.accent } else if resp.hovered() { p.text } else { p.muted };
+        let col = if sel {
+            p.accent
+        } else if resp.hovered() {
+            p.text
+        } else {
+            p.muted
+        };
         let g = ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), col);
         ui.painter().galley(Pos2::new(seg.center().x - g.size().x / 2.0, seg.center().y - g.size().y / 2.0), g, col);
         if resp.clicked() && !sel {
@@ -527,10 +580,12 @@ pub fn ring(ui: &mut Ui, frac: f32, size: f32, color: Color32, label: &str) {
     let n = 48usize;
     let a0 = -std::f32::consts::FRAC_PI_2;
     let sweep = std::f32::consts::TAU * frac.clamp(0.0, 1.0);
-    let pts: Vec<Pos2> = (0..=n).map(|i| {
-        let a = a0 + sweep * i as f32 / n as f32;
-        c + Vec2::new(a.cos(), a.sin()) * r
-    }).collect();
+    let pts: Vec<Pos2> = (0..=n)
+        .map(|i| {
+            let a = a0 + sweep * i as f32 / n as f32;
+            c + Vec2::new(a.cos(), a.sin()) * r
+        })
+        .collect();
     if pts.len() > 1 && sweep > 0.01 {
         p.add(Shape::line(pts.clone(), Stroke::new(3.0, color)));
         p.circle_filled(pts[0], 1.5, color);
@@ -549,10 +604,12 @@ pub fn gauge(ui: &mut Ui, score: u32, size: f32, color: Color32) {
     let total = std::f32::consts::PI * 1.5;
     let arc = |frac: f32| -> Vec<Pos2> {
         let n = 64usize;
-        (0..=n).map(|i| {
-            let a = a0 + total * frac * i as f32 / n as f32;
-            c + Vec2::new(a.cos(), a.sin()) * r
-        }).collect()
+        (0..=n)
+            .map(|i| {
+                let a = a0 + total * frac * i as f32 / n as f32;
+                c + Vec2::new(a.cos(), a.sin()) * r
+            })
+            .collect()
     };
     let p = ui.painter();
     let track = arc(1.0);
@@ -583,17 +640,30 @@ pub fn modal<R>(ctx: &egui::Context, id: &str, icon: Icon, tone: Tone, title: &s
         let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click_and_drag());
         ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(if p.dark { 150 } else { 90 }));
     });
-    let frame = egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.border_strong)).corner_radius(CornerRadius::same(theme::R_XL)).inner_margin(Margin::same(theme::S24 as i8)).shadow(egui::epaint::Shadow { offset: [0, 14], blur: 40, spread: 0, color: p.shadow });
-    let r = egui::Window::new(title).id(egui::Id::unique((id, "win"))).title_bar(false).collapsible(false).resizable(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).order(egui::Order::Foreground).frame(frame).show(ctx, |ui| {
-        ui.set_width(width);
-        ui.horizontal(|ui| {
-            icon_tile(ui, icon, 36.0, tone);
-            ui.add_space(theme::S4);
-            ui.label(theme::heading(title));
+    let frame = egui::Frame::new()
+        .fill(p.surface)
+        .stroke(Stroke::new(1.0, p.border_strong))
+        .corner_radius(CornerRadius::same(theme::R_XL))
+        .inner_margin(Margin::same(theme::S24 as i8))
+        .shadow(egui::epaint::Shadow { offset: [0, 14], blur: 40, spread: 0, color: p.shadow });
+    let r = egui::Window::new(title)
+        .id(egui::Id::unique((id, "win")))
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+        .order(egui::Order::Foreground)
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            ui.horizontal(|ui| {
+                icon_tile(ui, icon, 36.0, tone);
+                ui.add_space(theme::S4);
+                ui.label(theme::heading(title));
+            });
+            ui.add_space(theme::S8);
+            body(ui)
         });
-        ui.add_space(theme::S8);
-        body(ui)
-    });
     r.and_then(|r| r.inner)
 }
 

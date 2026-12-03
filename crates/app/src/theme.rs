@@ -399,16 +399,8 @@ pub fn avatar_colors(name: &str) -> (Color32, Color32) {
         (0x4b3022, 0xf2b08a), // clay
         (0x2f3b55, 0xb1b9f2), // periwinkle
     ];
-    const LIGHT: [(u32, u32); 8] = [
-        (0xcfe9e3, 0x0f6557),
-        (0xf1e2bd, 0x7a5410),
-        (0xd3e1f3, 0x24508a),
-        (0xf3d6db, 0x8a2f43),
-        (0xdde6e8, 0x35545c),
-        (0xe8e6c3, 0x5d5a10),
-        (0xf2dccd, 0x8a4520),
-        (0xdcdff3, 0x3a3f86),
-    ];
+    const LIGHT: [(u32, u32); 8] =
+        [(0xcfe9e3, 0x0f6557), (0xf1e2bd, 0x7a5410), (0xd3e1f3, 0x24508a), (0xf3d6db, 0x8a2f43), (0xdde6e8, 0x35545c), (0xe8e6c3, 0x5d5a10), (0xf2dccd, 0x8a4520), (0xdcdff3, 0x3a3f86)];
     let (b, f) = if is_dark() { DARK } else { LIGHT }[(h % 8) as usize];
     (rgb(b), rgb(f))
 }
@@ -417,9 +409,21 @@ pub fn strength_color(s: Strength) -> Color32 {
     let p = pal();
     match s {
         Strength::VeryWeak => p.danger,
-        Strength::Weak => if p.dark { rgb(0xf29a52) } else { rgb(0xc2601a) },
+        Strength::Weak => {
+            if p.dark {
+                rgb(0xf29a52)
+            } else {
+                rgb(0xc2601a)
+            }
+        }
         Strength::Fair => p.warn,
-        Strength::Good => if p.dark { rgb(0xb4d36a) } else { rgb(0x62861a) },
+        Strength::Good => {
+            if p.dark {
+                rgb(0xb4d36a)
+            } else {
+                rgb(0x62861a)
+            }
+        }
         Strength::Excellent => p.ok,
     }
 }

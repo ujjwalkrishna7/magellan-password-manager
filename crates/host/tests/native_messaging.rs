@@ -25,14 +25,7 @@ fn read_reply(out: &mut impl Read) -> Response {
 }
 
 fn spawn_host(dir: &std::path::Path) -> std::process::Child {
-    Command::new(env!("CARGO_BIN_EXE_magellan-host"))
-        .env("MAGELLAN_HOME", dir)
-        .env("MAGELLAN_NO_LAUNCH", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap()
+    Command::new(env!("CARGO_BIN_EXE_magellan-host")).env("MAGELLAN_HOME", dir).env("MAGELLAN_NO_LAUNCH", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap()
 }
 
 #[test]
@@ -115,4 +108,39 @@ fn host_exits_cleanly_on_oversized_message() {
     stdin.write_all(&(10_000_000u32).to_le_bytes()).unwrap();
     drop(stdin);
     assert!(host.wait().unwrap().success());
+}
+
+#[test]
+fn host_relays_the_extension_version_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let psk = ipc::load_or_create_psk(dir.path()).unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    ipc::write_endpoint(dir.path(), listener.local_addr().unwrap().port()).unwrap();
+    let app = std::thread::spawn(move || {
+        let (s, _) = listener.accept().unwrap();
+        let mut ch = ipc::accept(s, &psk).unwrap();
+        let mut seen = vec![];
+        while let Ok(m) = ch.recv() {
+            let req: Request = serde_json::from_slice(&m).unwrap();
+            seen.push(req.clone());
+            let (resp, _) = service::handle(None, req, 59);
+            ch.send(&serde_json::to_vec(&resp).unwrap()).unwrap();
+        }
+        seen
+    });
+    let mut host = spawn_host(dir.path());
+    let mut stdin = host.stdin.take().unwrap();
+    let mut stdout = host.stdout.take().unwrap();
+
+    stdin.write_all(&frame(r#"{"t":"hello","version":"0.2.0"}"#)).unwrap();
+    assert!(matches!(read_reply(&mut stdout), Response::Status { locked: true, .. }), "a valid version report is answered with the status");
+    stdin.write_all(&frame(r#"{"t":"hello","version":"not-a-version"}"#)).unwrap();
+    match read_reply(&mut stdout) {
+        Response::Error { code, .. } => assert_eq!(code, "bad_request"),
+        other => panic!("{other:?}"),
+    }
+    drop(stdin);
+    assert!(host.wait().unwrap().success());
+    let seen = app.join().unwrap();
+    assert_eq!(seen[0], Request::Hello { version: "0.2.0".into() });
 }

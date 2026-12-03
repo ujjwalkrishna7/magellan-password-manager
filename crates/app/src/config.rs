@@ -1,10 +1,10 @@
 //! Non-secret application settings, stored as JSON next to the vault.
 //! (The only sensitive item is the optional on-device Secret Key, which is OS-protected.)
 
+use crate::theme::ThemeMode;
 use magellan_core::crypto::{self, KdfParams};
 use magellan_core::ipc::data_dir;
 use magellan_core::model::UriMatch;
-use crate::theme::ThemeMode;
 use magellan_core::vault::write_atomic;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

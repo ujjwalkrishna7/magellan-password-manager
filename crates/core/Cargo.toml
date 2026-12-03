@@ -2,6 +2,14 @@
 name = "magellan-core"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Magellan core: quantum-resistant vault format, cryptography, sync merge, TOTP, passkeys and the browser IPC protocol."
+publish = false
 
 [dependencies]
 aes = "0.9.4"

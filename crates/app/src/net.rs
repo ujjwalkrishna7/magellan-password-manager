@@ -17,12 +17,7 @@ fn io(msg: impl ToString) -> Error {
 impl HttpsFetcher {
     pub fn new() -> Self {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(20)))
-            .https_only(true)
-            .user_agent("Magellan")
-            .build()
-            .into();
+        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).https_only(true).user_agent("Magellan").build().into();
         Self { agent }
     }
 }

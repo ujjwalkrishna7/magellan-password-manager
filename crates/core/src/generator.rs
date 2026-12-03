@@ -50,16 +50,11 @@ pub fn generate_password(o: &PasswordOptions) -> Result<Zeroizing<String>> {
     if !(1..=512).contains(&o.length) {
         return Err(Error::Invalid("length must be between 1 and 512".into()));
     }
-    let classes: Vec<(Vec<char>, usize)> = [
-        (o.lowercase, LOWER, 1),
-        (o.uppercase, UPPER, 1),
-        (o.digits, DIGITS, o.min_digits.max(1)),
-        (o.symbols, SYMBOLS, o.min_symbols.max(1)),
-    ]
-    .into_iter()
-    .filter(|(on, _, _)| *on)
-    .map(|(_, set, min)| (pool(set, o.avoid_ambiguous), min))
-    .collect();
+    let classes: Vec<(Vec<char>, usize)> = [(o.lowercase, LOWER, 1), (o.uppercase, UPPER, 1), (o.digits, DIGITS, o.min_digits.max(1)), (o.symbols, SYMBOLS, o.min_symbols.max(1))]
+        .into_iter()
+        .filter(|(on, _, _)| *on)
+        .map(|(_, set, min)| (pool(set, o.avoid_ambiguous), min))
+        .collect();
     if classes.is_empty() {
         return Err(Error::Invalid("enable at least one character set".into()));
     }
@@ -126,11 +121,7 @@ pub fn generate_passphrase(o: &PassphraseOptions) -> Result<Zeroizing<String>> {
 
 /// Theoretical entropy (bits) of the configured password generator.
 pub fn password_entropy_bits(o: &PasswordOptions) -> f64 {
-    let n: usize = [(o.lowercase, LOWER), (o.uppercase, UPPER), (o.digits, DIGITS), (o.symbols, SYMBOLS)]
-        .into_iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, s)| pool(s, o.avoid_ambiguous).len())
-        .sum();
+    let n: usize = [(o.lowercase, LOWER), (o.uppercase, UPPER), (o.digits, DIGITS), (o.symbols, SYMBOLS)].into_iter().filter(|(on, _)| *on).map(|(_, s)| pool(s, o.avoid_ambiguous).len()).sum();
     if n == 0 {
         0.0
     } else {
@@ -168,13 +159,103 @@ impl Strength {
 }
 
 const COMMON: &[&str] = &[
-    "password", "123456", "123456789", "12345678", "12345", "1234567", "qwerty", "abc123", "111111", "123123", "admin", "letmein", "welcome", "monkey",
-    "dragon", "football", "iloveyou", "master", "sunshine", "princess", "login", "passw0rd", "starwars", "whatever", "trustno1", "000000", "qwertyuiop",
-    "1q2w3e4r", "654321", "superman", "batman", "shadow", "michael", "baseball", "freedom", "hello", "charlie", "donald", "password1", "qazwsx", "zaq12wsx",
-    "changeme", "secret", "root", "test", "guest", "default", "access", "flower", "hottie", "loveme", "ashley", "mustang", "696969", "jordan", "harley",
-    "ranger", "hunter", "buster", "soccer", "tigger", "robert", "thomas", "hockey", "ginger", "andrew", "joshua", "pepper", "daniel", "summer", "winter",
-    "asdfgh", "asdfghjkl", "zxcvbn", "zxcvbnm", "1qaz2wsx", "q1w2e3r4", "pass", "pass123", "p@ssw0rd", "p@ssword", "welcome1", "abcd1234", "abc12345",
-    "iloveyou1", "lovely", "computer", "internet", "samsung", "google", "facebook", "pokemon", "cheese", "killer", "matrix", "jesus", "monkey1",
+    "password",
+    "123456",
+    "123456789",
+    "12345678",
+    "12345",
+    "1234567",
+    "qwerty",
+    "abc123",
+    "111111",
+    "123123",
+    "admin",
+    "letmein",
+    "welcome",
+    "monkey",
+    "dragon",
+    "football",
+    "iloveyou",
+    "master",
+    "sunshine",
+    "princess",
+    "login",
+    "passw0rd",
+    "starwars",
+    "whatever",
+    "trustno1",
+    "000000",
+    "qwertyuiop",
+    "1q2w3e4r",
+    "654321",
+    "superman",
+    "batman",
+    "shadow",
+    "michael",
+    "baseball",
+    "freedom",
+    "hello",
+    "charlie",
+    "donald",
+    "password1",
+    "qazwsx",
+    "zaq12wsx",
+    "changeme",
+    "secret",
+    "root",
+    "test",
+    "guest",
+    "default",
+    "access",
+    "flower",
+    "hottie",
+    "loveme",
+    "ashley",
+    "mustang",
+    "696969",
+    "jordan",
+    "harley",
+    "ranger",
+    "hunter",
+    "buster",
+    "soccer",
+    "tigger",
+    "robert",
+    "thomas",
+    "hockey",
+    "ginger",
+    "andrew",
+    "joshua",
+    "pepper",
+    "daniel",
+    "summer",
+    "winter",
+    "asdfgh",
+    "asdfghjkl",
+    "zxcvbn",
+    "zxcvbnm",
+    "1qaz2wsx",
+    "q1w2e3r4",
+    "pass",
+    "pass123",
+    "p@ssw0rd",
+    "p@ssword",
+    "welcome1",
+    "abcd1234",
+    "abc12345",
+    "iloveyou1",
+    "lovely",
+    "computer",
+    "internet",
+    "samsung",
+    "google",
+    "facebook",
+    "pokemon",
+    "cheese",
+    "killer",
+    "matrix",
+    "jesus",
+    "monkey1",
 ];
 
 const KEYBOARD_WALKS: &[&str] = &["qwerty", "asdfgh", "zxcvbn", "qazwsx", "1qaz2wsx", "qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890", "0987654321", "poiuyt", "lkjhgf", "mnbvcx"];

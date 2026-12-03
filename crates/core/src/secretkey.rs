@@ -49,14 +49,9 @@ impl SecretKey {
     }
 
     pub fn parse(s: &str) -> Result<Self> {
-        let cleaned: Zeroizing<String> =
-            Zeroizing::new(s.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase());
+        let cleaned: Zeroizing<String> = Zeroizing::new(s.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase());
         // The prefix letters are valid Base32, so disambiguate by length (55 data chars).
-        let data = if cleaned.len() == 55 + PREFIX.len() && cleaned.starts_with(PREFIX) {
-            &cleaned[PREFIX.len()..]
-        } else {
-            &cleaned[..]
-        };
+        let data = if cleaned.len() == 55 + PREFIX.len() && cleaned.starts_with(PREFIX) { &cleaned[PREFIX.len()..] } else { &cleaned[..] };
         if data.len() != 55 {
             return Err(Error::BadSecretKey);
         }

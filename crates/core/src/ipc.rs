@@ -277,13 +277,32 @@ pub mod proto_msg {
     #[serde(tag = "t", rename_all = "snake_case", deny_unknown_fields)]
     pub enum Request {
         Status,
+        /// The browser extension reports its own version so the app can tell the user when a newer
+        /// extension is bundled. Carries no secrets and never launches the app.
+        Hello {
+            version: String,
+        },
         /// Logins matching a page URL (metadata only; never secrets).
-        Query { url: String },
+        Query {
+            url: String,
+        },
         /// Credentials for one item on one page; the app re-verifies the URL match.
-        Fill { id: String, url: String },
-        Generate { #[serde(default)] length: Option<usize>, #[serde(default)] symbols: Option<bool> },
+        Fill {
+            id: String,
+            url: String,
+        },
+        Generate {
+            #[serde(default)]
+            length: Option<usize>,
+            #[serde(default)]
+            symbols: Option<bool>,
+        },
         /// A login the user just submitted on a page; the app asks the user before storing.
-        SaveLogin { url: String, username: String, password: String },
+        SaveLogin {
+            url: String,
+            username: String,
+            password: String,
+        },
         /// WebAuthn registration. All binary fields are base64url. The user must approve in the app.
         PasskeyCreate {
             url: String,
@@ -313,8 +332,12 @@ pub mod proto_msg {
             allow: Vec<String>,
         },
         /// Ask whether the user has answered a pending passkey prompt.
-        PasskeyPoll { ticket: String },
-        PasskeyCancel { ticket: String },
+        PasskeyPoll {
+            ticket: String,
+        },
+        PasskeyCancel {
+            ticket: String,
+        },
     }
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -328,13 +351,29 @@ pub mod proto_msg {
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(tag = "t", rename_all = "snake_case")]
     pub enum Response {
-        Status { locked: bool, version: String },
-        Matches { items: Vec<MatchInfo> },
-        Fill { username: String, password: String, totp: Option<String> },
-        Generated { password: String },
+        Status {
+            locked: bool,
+            version: String,
+            /// The connected extension is older than the one bundled with this app.
+            #[serde(default)]
+            ext_update: bool,
+        },
+        Matches {
+            items: Vec<MatchInfo>,
+        },
+        Fill {
+            username: String,
+            password: String,
+            totp: Option<String>,
+        },
+        Generated {
+            password: String,
+        },
         Queued,
         /// A passkey prompt is waiting for the user; poll with this ticket.
-        PasskeyPending { ticket: String },
+        PasskeyPending {
+            ticket: String,
+        },
         PasskeyWaiting,
         PasskeyCreated {
             credential_id: String,
@@ -353,8 +392,13 @@ pub mod proto_msg {
         },
         /// The app will not handle this request. `fallback`: let the browser's own flow proceed;
         /// otherwise the user said no and the page should see "not allowed".
-        PasskeyDeclined { fallback: bool },
-        Error { code: String, message: String },
+        PasskeyDeclined {
+            fallback: bool,
+        },
+        Error {
+            code: String,
+            message: String,
+        },
     }
 
     impl Response {

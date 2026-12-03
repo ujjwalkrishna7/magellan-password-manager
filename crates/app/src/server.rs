@@ -24,9 +24,17 @@ pub struct Shared {
     pub conns: AtomicUsize,
     /// Unix seconds of the last time a browser host completed the handshake or sent a request (0 = never).
     pub last_host_seen: AtomicU64,
+    /// Version the connected browser extension last reported (`Hello`).
+    pub ext_version: Mutex<Option<String>>,
 }
 
 impl Shared {
+    /// `Some(reported version)` when the connected extension is older than the bundled one.
+    pub fn outdated_extension(&self) -> Option<String> {
+        let reported = self.ext_version.lock().unwrap_or_else(|p| p.into_inner()).clone()?;
+        service::extension_outdated(&reported, env!("CARGO_PKG_VERSION")).then_some(reported)
+    }
+
     /// Seconds since a browser host last talked to us, if it ever did.
     pub fn host_seen_ago(&self) -> Option<u64> {
         match self.last_host_seen.load(Ordering::Relaxed) {
@@ -84,8 +92,16 @@ fn serve(shared: &Shared, stream: std::net::TcpStream, psk: &[u8; 32]) {
     let _ = ch.get_ref().set_read_timeout(Some(Duration::from_secs(300)));
     while let Ok(msg) = ch.recv() {
         shared.last_host_seen.store(unix_now(), Ordering::Relaxed);
-        let (resp, pending) = match serde_json::from_slice::<Request>(&msg) {
+        let (mut resp, pending) = match serde_json::from_slice::<Request>(&msg) {
             Ok(req) => {
+                if let Request::Hello { version } = &req {
+                    if service::parse_version(version).is_some() {
+                        let changed = shared.ext_version.lock().map(|mut g| g.replace(version.clone()).as_deref() != Some(version.as_str())).unwrap_or(false);
+                        if changed {
+                            shared.wake(); // let the UI show or clear the "extension update" alert
+                        }
+                    }
+                }
                 let guard = shared.vault.lock().unwrap_or_else(|p| p.into_inner());
                 match passkey_flow::handle(guard.as_ref(), &shared.broker, &req) {
                     Some(resp) => {
@@ -100,6 +116,9 @@ fn serve(shared: &Shared, stream: std::net::TcpStream, psk: &[u8; 32]) {
             }
             Err(_) => (Response::err("bad_request", "malformed request"), None),
         };
+        if let Response::Status { ext_update, .. } = &mut resp {
+            *ext_update = shared.outdated_extension().is_some();
+        }
         if let Some(p) = pending {
             if let Ok(mut q) = shared.pending.lock() {
                 if q.len() < 20 {

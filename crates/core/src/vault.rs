@@ -11,8 +11,10 @@
 //!   (AES-256-GCM-SIV inside XChaCha20-Poly1305) under keys derived from the vault key and the
 //!   per-save salt; the whole header is bound in as AAD. **No metadata (names, URLs, counts,
 //!   timestamps) is stored in the clear**, and the plaintext is padded to 32 KiB buckets.
-//! * The vault key is random and independent of the password, so changing the master password
-//!   only re-wraps 64 bytes. Sync merges operate on decrypted records using the vault key.
+//! * The vault key is random and independent of the password. Changing the master password or
+//!   Secret Key generates a *new* vault key (so a copy of the old file plus the old credentials
+//!   cannot read anything written afterwards) and bumps the header `epoch`. Sync merges operate
+//!   on decrypted records using the vault key.
 
 use crate::crypto::{self, KdfParams, Keys, ZeroVec};
 use crate::error::{Error, Result};
@@ -396,20 +398,12 @@ impl Vault {
         if q.is_empty() {
             return all;
         }
-        all.into_iter()
-            .filter(|m| m.name.to_lowercase().contains(&q) || m.username.to_lowercase().contains(&q) || m.uris.iter().any(|u| u.uri.to_lowercase().contains(&q)))
-            .collect()
+        all.into_iter().filter(|m| m.name.to_lowercase().contains(&q) || m.username.to_lowercase().contains(&q) || m.uris.iter().any(|u| u.uri.to_lowercase().contains(&q))).collect()
     }
 
     /// Logins whose URIs authorise filling on `page_url`.
     pub fn find_logins(&self, page_url: &str) -> Vec<&ItemMeta> {
-        Self::sorted(
-            self.slots
-                .values()
-                .map(|s| &s.meta)
-                .filter(|m| !m.purged && m.deleted_ms.is_none() && m.kind == ItemKind::Login && uri::any_match(&m.uris, page_url))
-                .collect(),
-        )
+        Self::sorted(self.slots.values().map(|s| &s.meta).filter(|m| !m.purged && m.deleted_ms.is_none() && m.kind == ItemKind::Login && uri::any_match(&m.uris, page_url)).collect())
     }
 
     /// Fully decrypted copies of every non-purged item (used for save/export/reports).
@@ -642,11 +636,8 @@ impl Vault {
     /// are mapped to (possibly new) folders. Items already present (identical content) are
     /// skipped when `skip_duplicates` is set.
     pub fn import_items(&mut self, items: Vec<Item>, skip_duplicates: bool) -> Result<ImportSummary> {
-        let mut seen: std::collections::HashSet<String> = if skip_duplicates {
-            self.slots.values().filter(|s| !s.meta.purged).map(|s| self.unseal_item(s).map(|i| i.dedupe_key())).collect::<Result<_>>()?
-        } else {
-            Default::default()
-        };
+        let mut seen: std::collections::HashSet<String> =
+            if skip_duplicates { self.slots.values().filter(|s| !s.meta.purged).map(|s| self.unseal_item(s).map(|i| i.dedupe_key())).collect::<Result<_>>()? } else { Default::default() };
         let before_folders = self.folders().len();
         let mut summary = ImportSummary::default();
         for mut it in items {

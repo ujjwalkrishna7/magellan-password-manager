@@ -188,7 +188,12 @@ fn register(manifest: &Path) -> Result<(), String> {
 #[cfg(not(windows))]
 fn register(manifest: &Path) -> Result<(), String> {
     let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME not set")?;
-    for rel in [".config/google-chrome/NativeMessagingHosts", ".config/chromium/NativeMessagingHosts", ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts", "Library/Application Support/Google/Chrome/NativeMessagingHosts"] {
+    for rel in [
+        ".config/google-chrome/NativeMessagingHosts",
+        ".config/chromium/NativeMessagingHosts",
+        ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+        "Library/Application Support/Google/Chrome/NativeMessagingHosts",
+    ] {
         let d = home.join(rel);
         if d.parent().map(|p| p.exists()).unwrap_or(false) {
             std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -222,6 +227,15 @@ const EXTENSION_FILES: &[(&str, &[u8])] = &[
     ("popup.html", include_bytes!("../../../extension/popup.html")),
     ("popup.js", include_bytes!("../../../extension/popup.js")),
     ("popup.css", include_bytes!("../../../extension/popup.css")),
+    ("icons/icon-16.png", include_bytes!("../../../extension/icons/icon-16.png")),
+    ("icons/icon-32.png", include_bytes!("../../../extension/icons/icon-32.png")),
+    ("icons/icon-48.png", include_bytes!("../../../extension/icons/icon-48.png")),
+    ("icons/icon-128.png", include_bytes!("../../../extension/icons/icon-128.png")),
+    ("fonts/Inter-Regular.ttf", include_bytes!("../../../extension/fonts/Inter-Regular.ttf")),
+    ("fonts/Inter-SemiBold.ttf", include_bytes!("../../../extension/fonts/Inter-SemiBold.ttf")),
+    ("fonts/JetBrainsMono-Regular.ttf", include_bytes!("../../../extension/fonts/JetBrainsMono-Regular.ttf")),
+    ("fonts/Inter-LICENSE.txt", include_bytes!("../../../extension/fonts/Inter-LICENSE.txt")),
+    ("fonts/JetBrainsMono-OFL.txt", include_bytes!("../../../extension/fonts/JetBrainsMono-OFL.txt")),
 ];
 
 pub fn extension_dir() -> PathBuf {
@@ -234,17 +248,46 @@ pub fn install_extension_files() -> std::io::Result<PathBuf> {
     let dir = extension_dir();
     std::fs::create_dir_all(&dir)?;
     for (name, bytes) in EXTENSION_FILES {
+        // `write_atomic` creates the parent folder (icons/, fonts/) as needed.
         magellan_core::vault::write_atomic(&dir.join(name), bytes).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
-    if let Ok(rd) = std::fs::read_dir(&dir) {
-        for e in rd.flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if e.path().is_file() && !EXTENSION_FILES.iter().any(|(f, _)| *f == n) {
-                let _ = std::fs::remove_file(e.path());
-            }
+    prune_stray(&dir, "");
+    Ok(dir)
+}
+
+/// Remove files below `dir` that are not part of the extension. Links are never followed or removed,
+/// so a planted junction/symlink cannot make this delete anything outside the extension folder.
+fn prune_stray(dir: &Path, rel: &str) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        let name = e.file_name().to_string_lossy().into_owned();
+        let rel_path = if rel.is_empty() { name } else { format!("{rel}/{name}") };
+        if ft.is_dir() {
+            prune_stray(&e.path(), &rel_path);
+            let _ = std::fs::remove_dir(e.path()); // only succeeds when it is now empty
+        } else if ft.is_file() && !EXTENSION_FILES.iter().any(|(f, _)| *f == rel_path) {
+            let _ = std::fs::remove_file(e.path());
         }
     }
-    Ok(dir)
+}
+
+/// True when every file in the extension folder is byte-identical to the copy bundled in this app.
+pub fn extension_files_current() -> bool {
+    let dir = extension_dir();
+    EXTENSION_FILES.iter().all(|(n, b)| std::fs::read(dir.join(n)).map(|c| c == *b).unwrap_or(false))
+}
+
+/// If the user already set the extension up and this (newer) app carries different files, rewrite
+/// the folder so it always matches the app. The browser still has to be told to reload it; the app
+/// shows an alert for that when the loaded extension reports an older version.
+pub fn refresh_stale_extension() {
+    if extension_dir().is_dir() && !extension_files_current() {
+        let _ = install_extension_files();
+    }
 }
 
 /// Used by the installer after an install or upgrade: if the browser integration was set up before,
@@ -363,6 +406,30 @@ pub fn secure_delete(path: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
+    /// Every file in `extension/` must be embedded (and nothing embedded may be missing on disk),
+    /// otherwise the browser would load an incomplete extension written by the app.
+    #[test]
+    fn every_extension_file_is_embedded() {
+        fn walk(dir: &Path, rel: &str, out: &mut Vec<String>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let rel_path = if rel.is_empty() { name } else { format!("{rel}/{}", name) };
+                if e.file_type().unwrap().is_dir() {
+                    walk(&e.path(), &rel_path, out);
+                } else {
+                    out.push(rel_path);
+                }
+            }
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extension");
+        let mut on_disk = Vec::new();
+        walk(&root, "", &mut on_disk);
+        on_disk.sort();
+        let mut embedded: Vec<String> = EXTENSION_FILES.iter().map(|(n, _)| n.to_string()).collect();
+        embedded.sort();
+        assert_eq!(on_disk, embedded, "extension/ and EXTENSION_FILES disagree");
+    }
+
     #[test]
     fn extension_files_are_written_and_refreshed() {
         let home = std::env::temp_dir().join(format!("magellan-ext-test-{}", std::process::id()));
@@ -376,11 +443,21 @@ mod tests {
         let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).unwrap()).unwrap();
         assert_eq!(manifest["manifest_version"], 3);
         // A modified or stray file is repaired / removed on the next call.
+        assert!(extension_files_current());
+        assert!(dir.join("icons").join("icon-128.png").is_file(), "icons are written into their folder");
         std::fs::write(dir.join("background.js"), b"tampered").unwrap();
+        assert!(!extension_files_current());
         std::fs::write(dir.join("stray.js"), b"x").unwrap();
-        install_extension_files().unwrap();
+        std::fs::write(dir.join("icons").join("stray.png"), b"x").unwrap();
+        std::fs::create_dir_all(dir.join("old-folder")).unwrap();
+        std::fs::write(dir.join("old-folder").join("leftover.js"), b"x").unwrap();
+        refresh_stale_extension();
         assert_ne!(std::fs::read(dir.join("background.js")).unwrap(), b"tampered");
+        assert!(extension_files_current());
         assert!(!dir.join("stray.js").exists());
+        assert!(!dir.join("icons").join("stray.png").exists());
+        assert!(!dir.join("old-folder").exists(), "stale folders are removed once empty");
+        assert!(dir.join("icons").join("icon-16.png").is_file(), "real files in subfolders are kept");
         let _ = std::fs::remove_dir_all(&home);
     }
 }

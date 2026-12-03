@@ -47,9 +47,18 @@ pub fn paint(painter: &Painter, rect: Rect) {
     // soft top-left sheen
     if size >= 40.0 {
         let sheen = Rect::from_min_max(at(-1.0, -1.0), at(0.15, 0.15));
-        painter.rect_filled(sheen.shrink(0.0), egui::CornerRadius { nw: (TILE_R * h) as u8, ne: 0, sw: 0, se: (0.5 * h) as u8 }, Color32::from_rgba_unmultiplied(TILE_HI[0], TILE_HI[1], TILE_HI[2], 90));
+        painter.rect_filled(
+            sheen.shrink(0.0),
+            egui::CornerRadius { nw: (TILE_R * h) as u8, ne: 0, sw: 0, se: (0.5 * h) as u8 },
+            Color32::from_rgba_unmultiplied(TILE_HI[0], TILE_HI[1], TILE_HI[2], 90),
+        );
     }
-    painter.rect_stroke(Rect::from_center_size(c, Vec2::splat(size)).shrink((0.02 * h).max(0.5)), TILE_R * h, Stroke::new((0.035 * h).max(1.0), Color32::from_rgba_unmultiplied(LIGHT[0], LIGHT[1], LIGHT[2], 70)), StrokeKind::Inside);
+    painter.rect_stroke(
+        Rect::from_center_size(c, Vec2::splat(size)).shrink((0.02 * h).max(0.5)),
+        TILE_R * h,
+        Stroke::new((0.035 * h).max(1.0), Color32::from_rgba_unmultiplied(LIGHT[0], LIGHT[1], LIGHT[2], 70)),
+        StrokeKind::Inside,
+    );
     if size >= 44.0 {
         painter.circle_stroke(c, RING_R * h, Stroke::new((0.04 * h).max(1.0), Color32::from_rgba_unmultiplied(LIGHT[0], LIGHT[1], LIGHT[2], 95)));
     }

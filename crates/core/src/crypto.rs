@@ -152,15 +152,11 @@ fn layer_aad(tag: &[u8], aad: &[u8]) -> Vec<u8> {
 pub fn seal(keys: &Keys, aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
     let n_in: [u8; NONCE_SIV] = random();
     let n_out: [u8; NONCE_X] = random();
-    let inner_ct = inner_cipher(keys)
-        .encrypt(&n_in.into(), Payload { msg: plaintext, aad: &layer_aad(b"MGLN/in/", aad) })
-        .expect("AES-GCM-SIV encryption cannot fail for in-memory buffers");
+    let inner_ct = inner_cipher(keys).encrypt(&n_in.into(), Payload { msg: plaintext, aad: &layer_aad(b"MGLN/in/", aad) }).expect("AES-GCM-SIV encryption cannot fail for in-memory buffers");
     let mut mid = Zeroizing::new(Vec::with_capacity(NONCE_SIV + inner_ct.len()));
     mid.extend_from_slice(&n_in);
     mid.extend_from_slice(&inner_ct);
-    let outer_ct = outer_cipher(keys)
-        .encrypt(&n_out.into(), Payload { msg: &mid, aad: &layer_aad(b"MGLN/out/", aad) })
-        .expect("XChaCha20-Poly1305 encryption cannot fail for in-memory buffers");
+    let outer_ct = outer_cipher(keys).encrypt(&n_out.into(), Payload { msg: &mid, aad: &layer_aad(b"MGLN/out/", aad) }).expect("XChaCha20-Poly1305 encryption cannot fail for in-memory buffers");
     let mut out = Vec::with_capacity(NONCE_X + outer_ct.len());
     out.extend_from_slice(&n_out);
     out.extend_from_slice(&outer_ct);
@@ -174,29 +170,20 @@ pub fn open(keys: &Keys, aad: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> 
     }
     let (n_out, rest) = blob.split_at(NONCE_X);
     let n_out: [u8; NONCE_X] = n_out.try_into().map_err(|_| Error::Crypto)?;
-    let mid = Zeroizing::new(
-        outer_cipher(keys)
-            .decrypt(&n_out.into(), Payload { msg: rest, aad: &layer_aad(b"MGLN/out/", aad) })
-            .map_err(|_| Error::Crypto)?,
-    );
+    let mid = Zeroizing::new(outer_cipher(keys).decrypt(&n_out.into(), Payload { msg: rest, aad: &layer_aad(b"MGLN/out/", aad) }).map_err(|_| Error::Crypto)?);
     if mid.len() < NONCE_SIV + TAG {
         return Err(Error::Crypto);
     }
     let (n_in, ct) = mid.split_at(NONCE_SIV);
     let n_in: [u8; NONCE_SIV] = n_in.try_into().map_err(|_| Error::Crypto)?;
-    let pt = inner_cipher(keys)
-        .decrypt(&n_in.into(), Payload { msg: ct, aad: &layer_aad(b"MGLN/in/", aad) })
-        .map_err(|_| Error::Crypto)?;
+    let pt = inner_cipher(keys).decrypt(&n_in.into(), Payload { msg: ct, aad: &layer_aad(b"MGLN/in/", aad) }).map_err(|_| Error::Crypto)?;
     Ok(Zeroizing::new(pt))
 }
 
 /// Single-layer XChaCha20-Poly1305 used for short-lived in-RAM sealing and IPC frames.
 pub fn seal_x(key: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
     let nonce: [u8; NONCE_X] = random();
-    let ct = XChaCha20Poly1305::new_from_slice(key)
-        .expect("32-byte key")
-        .encrypt(&nonce.into(), Payload { msg: plaintext, aad })
-        .expect("encryption cannot fail for in-memory buffers");
+    let ct = XChaCha20Poly1305::new_from_slice(key).expect("32-byte key").encrypt(&nonce.into(), Payload { msg: plaintext, aad }).expect("encryption cannot fail for in-memory buffers");
     let mut out = Vec::with_capacity(NONCE_X + ct.len());
     out.extend_from_slice(&nonce);
     out.extend_from_slice(&ct);
@@ -209,11 +196,7 @@ pub fn open_x(key: &[u8; 32], aad: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u
     }
     let (n, ct) = blob.split_at(NONCE_X);
     let n: [u8; NONCE_X] = n.try_into().map_err(|_| Error::Crypto)?;
-    XChaCha20Poly1305::new_from_slice(key)
-        .expect("32-byte key")
-        .decrypt(&n.into(), Payload { msg: ct, aad })
-        .map(Zeroizing::new)
-        .map_err(|_| Error::Crypto)
+    XChaCha20Poly1305::new_from_slice(key).expect("32-byte key").decrypt(&n.into(), Payload { msg: ct, aad }).map(Zeroizing::new).map_err(|_| Error::Crypto)
 }
 
 /// Constant-time equality.

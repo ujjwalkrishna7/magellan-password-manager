@@ -80,22 +80,46 @@
   const host = document.createElement("div");
   host.setAttribute("style", HOST_STYLE);
   const root = host.attachShadow({ mode: "closed" });
+
+  // The Magellan mark (compass-rose star on an ink tile), drawn inline so the page can never block
+  // or tamper with a separate image request.
+  const MARK = (() => {
+    const l = 0.8, s = 0.58, i = 0.135;
+    const f = [[0, -l, -i, -i, 1], [0, -l, i, -i, 0], [s, 0, i, -i, 1], [s, 0, i, i, 0], [0, l, i, i, 1], [0, l, -i, i, 0], [-s, 0, -i, i, 1], [-s, 0, -i, -i, 0]];
+    const tris = f.map(([ax, ay, bx, by, lit]) => `<path d="M0 0L${ax} ${ay}L${bx} ${by}Z" fill="${lit ? "#f4d28c" : "#c08e3c"}"/>`).join("");
+    return `<svg viewBox="-1 -1 2 2" width="100%" height="100%" aria-hidden="true"><rect x="-1" y="-1" width="2" height="2" rx=".44" fill="#0f2b31"/>` +
+      `<circle r=".7" fill="none" stroke="#f4d28c" stroke-opacity=".37" stroke-width=".04"/>${tris}<circle r=".105" fill="#0f2b31"/><circle r=".048" fill="#f4d28c"/></svg>`;
+  })();
+
+  // Same "ink and brass" / "parchment" palettes as the desktop app.
   root.innerHTML = `
     <style>
-      * { box-sizing: border-box; font-family: system-ui, Segoe UI, sans-serif; }
-      .btn { position: fixed; width: 24px; height: 24px; border-radius: 7px; background: #6c8cff; color: #0f1116; font-weight: 800; font-size: 14px;
-             display: none; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.35); user-select: none; }
-      .menu { position: fixed; min-width: 260px; max-width: 340px; background: #1a1e27; color: #e6e9f0; border: 1px solid #2a303d; border-radius: 10px;
-              box-shadow: 0 8px 28px rgba(0,0,0,.5); padding: 6px; display: none; font-size: 13px; }
-      .item { padding: 8px 10px; border-radius: 7px; cursor: pointer; }
-      .item:hover { background: #2d3445; }
-      .item b { display: block; font-weight: 600; }
-      .item span { color: #8b93a7; font-size: 12px; }
-      .note { padding: 8px 10px; color: #8b93a7; }
-      .gen { color: #6c8cff; font-weight: 600; }
+      :host { all: initial; }
+      * { box-sizing: border-box; font-family: Inter, system-ui, "Segoe UI", sans-serif; }
+      .w { --bg: #15232a; --hi: #1d2d35; --border: #34505c; --text: #ece9df; --muted: #98a8ae; --accent: #3fbaa5; --accent-soft: rgba(63,186,165,.16); --brass: #e3b865; --danger: #f2766a; --shadow: rgba(0,0,0,.55); }
+      @media (prefers-color-scheme: light) {
+        .w { --bg: #fdfcf8; --hi: #eeeadf; --border: #bfb7a2; --text: #172a30; --muted: #566a71; --accent: #14806f; --accent-soft: rgba(20,128,111,.12); --brass: #a8761f; --danger: #c03f2e; --shadow: rgba(23,42,48,.28); }
+      }
+      .btn { position: fixed; width: 24px; height: 24px; border-radius: 7px; display: none; cursor: pointer; user-select: none;
+             box-shadow: 0 0 0 1px rgba(244,210,140,.35), 0 3px 10px rgba(0,0,0,.4); transition: transform .1s; }
+      .btn:hover { transform: scale(1.08); }
+      .menu { position: fixed; min-width: 270px; max-width: 340px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+              box-shadow: 0 12px 34px var(--shadow); padding: 6px; display: none; font-size: 13px; line-height: 1.35; }
+      .head { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+      .head i { width: 16px; height: 16px; display: block; }
+      .item { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+      .item:hover { background: var(--hi); }
+      .av { width: 28px; height: 28px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; background: var(--accent-soft); color: var(--accent); }
+      .tx { min-width: 0; display: flex; flex-direction: column; }
+      .tx b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tx span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .gen .tx b { color: var(--accent); }
+      .note { padding: 8px 10px; color: var(--muted); font-size: 12.5px; }
     </style>
-    <div class="btn" id="btn" title="Magellan">M</div>
-    <div class="menu" id="menu"></div>`;
+    <div class="w">
+      <div class="btn" id="btn" title="Magellan">${MARK}</div>
+      <div class="menu" id="menu"></div>
+    </div>`;
   const btn = root.getElementById("btn");
   const menu = root.getElementById("menu");
   let target = null;
@@ -164,16 +188,29 @@
   window.addEventListener("resize", () => target && place(), true);
   document.addEventListener("mousedown", (e) => { if (e.target !== host) showAs(menu, "none"); }, true);
 
-  function note(text) { menu.innerHTML = ""; const d = document.createElement("div"); d.className = "note"; d.textContent = text; menu.appendChild(d); }
+  function header() {
+    const h = document.createElement("div");
+    h.className = "head";
+    const i = document.createElement("i");
+    i.innerHTML = MARK;
+    h.append(i, document.createTextNode("Magellan"));
+    menu.appendChild(h);
+  }
+  function note(text) { menu.innerHTML = ""; header(); const d = document.createElement("div"); d.className = "note"; d.textContent = text; menu.appendChild(d); }
 
   function addItem(title, sub, cls, handler) {
     const d = document.createElement("div");
-    d.className = "item";
+    d.className = "item" + (cls ? " " + cls : "");
+    const av = document.createElement("div");
+    av.className = "av";
+    av.textContent = cls === "gen" ? "+" : ([...title][0] || "?").toUpperCase();
+    const tx = document.createElement("div");
+    tx.className = "tx";
     const b = document.createElement("b");
     b.textContent = title;
-    if (cls) b.className = cls;
-    d.appendChild(b);
-    if (sub) { const s = document.createElement("span"); s.textContent = sub; d.appendChild(s); }
+    tx.appendChild(b);
+    if (sub) { const s = document.createElement("span"); s.textContent = sub; tx.appendChild(s); }
+    d.append(av, tx);
     d.addEventListener("click", (ev) => {
       if (!ev.isTrusted) return; // synthetic clicks from page scripts are ignored
       if (!genuine(ev, menu)) { note(BLOCKED); return; }
@@ -194,11 +231,12 @@
     busy = true;
     const anchor = target;
     showAs(menu, "block");
-    note("Loading...");
+    note("Looking for logins...");
     place();
     const otpMode = isOtp(anchor);
     const q = await send({ type: "query" });
     menu.innerHTML = "";
+    header();
     if (q.t === "error") {
       note(q.code === "locked" ? "Magellan is locked. Unlock it, then try again." : q.message);
     } else {
@@ -220,7 +258,7 @@
           else if (r.t === "error") { showAs(menu, "block"); note(r.code === "reprompt" ? "Open Magellan and enter your master password for this item." : r.message); place(); }
         });
       }
-      if (!menu.childElementCount) note(otpMode ? "No saved login with an authenticator key for this site." : "No saved login for this site.");
+      if (!menu.querySelector(".item")) note(otpMode ? "No saved login with an authenticator key for this site." : "No saved login for this site.");
     }
     settledAt.set(menu, performance.now()); // the entries just appeared: ignore a click that was already on its way
     place();

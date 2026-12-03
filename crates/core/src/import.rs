@@ -106,9 +106,7 @@ fn parse_fido2(c: &Value) -> std::result::Result<Passkey, String> {
 pub fn parse_bitwarden_json(bytes: &[u8]) -> Result<Parsed> {
     let root: Value = serde_json::from_slice(bytes).map_err(|e| Error::Import(format!("not valid JSON: {e}")))?;
     if root.get("encrypted").and_then(|v| v.as_bool()) == Some(true) {
-        return Err(Error::Import(
-            "this is an ENCRYPTED Bitwarden export: use the password-protected import path (or export unencrypted .json)".into(),
-        ));
+        return Err(Error::Import("this is an ENCRYPTED Bitwarden export: use the password-protected import path (or export unencrypted .json)".into()));
     }
     let items = root.get("items").and_then(|v| v.as_array()).ok_or_else(|| Error::Import("no 'items' array - is this a Bitwarden JSON export?".into()))?;
     let mut folder_names = std::collections::HashMap::new();
@@ -186,14 +184,8 @@ pub fn parse_bitwarden_json(bytes: &[u8]) -> Result<Parsed> {
             }
             3 => {
                 if let Some(c) = raw.get("card") {
-                    it.secrets.card = Some(Card {
-                        holder: s(c, "cardholderName"),
-                        brand: s(c, "brand"),
-                        number: s(c, "number"),
-                        exp_month: s(c, "expMonth"),
-                        exp_year: s(c, "expYear"),
-                        code: s(c, "code"),
-                    });
+                    it.secrets.card =
+                        Some(Card { holder: s(c, "cardholderName"), brand: s(c, "brand"), number: s(c, "number"), exp_month: s(c, "expMonth"), exp_year: s(c, "expYear"), code: s(c, "code") });
                 }
             }
             4 => {
@@ -257,7 +249,13 @@ pub fn parse_csv(bytes: &[u8]) -> Result<Parsed> {
     if c_url.is_none() && c_user.is_none() && c_name.is_none() {
         return Err(Error::Import("CSV has no name/url/username column - unrecognised format".into()));
     }
-    let source = if headers.iter().any(|h| h == "login_uri") { "Bitwarden CSV" } else if headers.iter().any(|h| h == "httprealm") { "Firefox CSV" } else { "CSV (browser / generic)" };
+    let source = if headers.iter().any(|h| h == "login_uri") {
+        "Bitwarden CSV"
+    } else if headers.iter().any(|h| h == "httprealm") {
+        "Firefox CSV"
+    } else {
+        "CSV (browser / generic)"
+    };
     let mut out = Parsed { source, ..Default::default() };
     for (n, rec) in rdr.records().enumerate() {
         let rec = rec.map_err(|e| Error::Import(format!("CSV row {}: {e}", n + 2)))?;
@@ -301,12 +299,8 @@ pub fn parse_csv(bytes: &[u8]) -> Result<Parsed> {
 pub fn export_bitwarden_json(items: &[Item], folders: &[Folder]) -> Result<Zeroizing<Vec<u8>>> {
     let mut out_items = vec![];
     for it in items.iter().filter(|i| !i.meta.purged && i.meta.deleted_ms.is_none()) {
-        let fields: Vec<Value> = it
-            .secrets
-            .fields
-            .iter()
-            .map(|f| json!({"name": f.name, "value": f.value, "type": match f.kind { FieldKind::Text => 0, FieldKind::Hidden => 1, FieldKind::Boolean => 2 }}))
-            .collect();
+        let fields: Vec<Value> =
+            it.secrets.fields.iter().map(|f| json!({"name": f.name, "value": f.value, "type": match f.kind { FieldKind::Text => 0, FieldKind::Hidden => 1, FieldKind::Boolean => 2 }})).collect();
         let mut v = json!({
             "id": it.meta.id,
             "organizationId": null,
@@ -372,10 +366,7 @@ pub fn export_bitwarden_json(items: &[Item], folders: &[Folder]) -> Result<Zeroi
 }
 
 fn rfc3339(ms: u64) -> String {
-    time::OffsetDateTime::from_unix_timestamp_nanos(ms as i128 * 1_000_000)
-        .ok()
-        .and_then(|d| d.format(&time::format_description::well_known::Rfc3339).ok())
-        .unwrap_or_default()
+    time::OffsetDateTime::from_unix_timestamp_nanos(ms as i128 * 1_000_000).ok().and_then(|d| d.format(&time::format_description::well_known::Rfc3339).ok()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -495,7 +486,10 @@ mod tests {
 
     #[test]
     fn bitwarden_json_tolerates_nulls_and_missing_sections() {
-        let p = parse_bitwarden_json(br#"{"items":[{"type":1,"name":null,"login":null,"fields":null,"notes":null},{"type":1,"name":"x","login":{"uris":[{"uri":null},{"uri":"  "}],"username":null,"password":null}}]}"#).unwrap();
+        let p = parse_bitwarden_json(
+            br#"{"items":[{"type":1,"name":null,"login":null,"fields":null,"notes":null},{"type":1,"name":"x","login":{"uris":[{"uri":null},{"uri":"  "}],"username":null,"password":null}}]}"#,
+        )
+        .unwrap();
         assert_eq!(p.items.len(), 2);
         assert!(p.items[1].meta.uris.is_empty());
     }

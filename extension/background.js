@@ -43,7 +43,41 @@ function ensurePort() {
   return port;
 }
 
-function call(request) {
+// Tell the app which extension version is running (it never starts the app for this). The app then
+// shows an "extension update" alert if it bundles a newer one. Repeated now and then because the app
+// forgets it whenever it restarts.
+const HELLO_EVERY_MS = 60 * 1000;
+let lastHello = 0;
+
+function showUpdateBadge(on) {
+  try {
+    chrome.action.setBadgeText({ text: on ? "!" : "" });
+    if (on) {
+      chrome.action.setBadgeBackgroundColor({ color: "#e3b865" });
+      chrome.action.setBadgeTextColor && chrome.action.setBadgeTextColor({ color: "#0e181d" });
+      chrome.action.setTitle({ title: "Magellan - extension update available" });
+    } else {
+      chrome.action.setTitle({ title: "Magellan" });
+    }
+  } catch (_) {}
+}
+
+function sayHello(force) {
+  const now = Date.now();
+  if (!force && now - lastHello < HELLO_EVERY_MS) return;
+  lastHello = now;
+  call({ t: "hello", version: chrome.runtime.getManifest().version }, true);
+}
+
+function call(request, quiet) {
+  if (!quiet) sayHello(false);
+  return rawCall(request).then((r) => {
+    if (r && r.t === "status") showUpdateBadge(r.ext_update === true);
+    return r;
+  });
+}
+
+function rawCall(request) {
   return new Promise((resolve) => {
     const p = ensurePort();
     if (!p) return resolve({ t: "error", code: "no_app", message: "Cannot start the Magellan bridge." });
@@ -183,3 +217,7 @@ chrome.commands.onCommand.addListener(async (command) => {
     try { await chrome.action.openPopup(); } catch (_) {}
   }
 });
+
+chrome.runtime.onInstalled.addListener(() => sayHello(true));
+chrome.runtime.onStartup.addListener(() => sayHello(true));
+sayHello(true);

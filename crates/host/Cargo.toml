@@ -2,6 +2,14 @@
 name = "magellan-host"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Magellan native-messaging host: relays browser extension requests to the Magellan app over an ML-KEM-1024 authenticated channel."
+publish = false
 
 [dependencies]
 magellan-core = { path = "../core" }

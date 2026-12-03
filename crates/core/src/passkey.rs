@@ -33,11 +33,16 @@ pub fn b64u(b: &[u8]) -> String {
 
 /// Decode base64url *or* standard base64, with or without padding.
 pub fn unb64u(s: &str) -> Result<Vec<u8>> {
-    let norm: String = s.trim().trim_end_matches('=').chars().map(|c| match c {
-        '+' => '-',
-        '/' => '_',
-        c => c,
-    }).collect();
+    let norm: String = s
+        .trim()
+        .trim_end_matches('=')
+        .chars()
+        .map(|c| match c {
+            '+' => '-',
+            '/' => '_',
+            c => c,
+        })
+        .collect();
     BASE64URL_NOPAD.decode(norm.as_bytes()).map_err(|_| Error::Invalid("bad base64".into()))
 }
 
@@ -177,12 +182,7 @@ pub fn generate(rp_id: &str, rp_name: &str, user_handle: &[u8], user_name: &str,
 }
 
 fn client_data(kind: &str, challenge: &[u8], origin: &str) -> Vec<u8> {
-    format!(
-        r#"{{"type":"{kind}","challenge":"{}","origin":{},"crossOrigin":false}}"#,
-        b64u(challenge),
-        serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into())
-    )
-    .into_bytes()
+    format!(r#"{{"type":"{kind}","challenge":"{}","origin":{},"crossOrigin":false}}"#, b64u(challenge), serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into())).into_bytes()
 }
 
 fn rp_hash(rp_id: &str) -> [u8; 32] {
@@ -269,13 +269,7 @@ pub fn assert(pk: &Passkey, origin: &str, challenge: &[u8]) -> Result<Asserted> 
     let mut msg = auth.clone();
     msg.extend(Sha256::digest(&cdj));
     let sig: Signature = sk.sign(&msg);
-    Ok(Asserted {
-        credential_id: unb64u(&pk.credential_id)?,
-        client_data_json: cdj,
-        authenticator_data: auth,
-        signature: sig.to_der().as_bytes().to_vec(),
-        user_handle: unb64u(&pk.user_handle)?,
-    })
+    Ok(Asserted { credential_id: unb64u(&pk.credential_id)?, client_data_json: cdj, authenticator_data: auth, signature: sig.to_der().as_bytes().to_vec(), user_handle: unb64u(&pk.user_handle)? })
 }
 
 #[cfg(test)]

@@ -179,7 +179,19 @@ pub fn handle(vault: Option<&Vault>, broker: &Broker, req: &Request) -> Option<R
 }
 
 #[allow(clippy::too_many_arguments)]
-fn begin_create(v: &Vault, broker: &Broker, url: &str, rp_id: Option<&str>, rp_name: &str, user_id: &str, user_name: &str, display: &str, challenge: &str, algs: &[i32], exclude: &[String]) -> Result<Response> {
+fn begin_create(
+    v: &Vault,
+    broker: &Broker,
+    url: &str,
+    rp_id: Option<&str>,
+    rp_name: &str,
+    user_id: &str,
+    user_name: &str,
+    display: &str,
+    challenge: &str,
+    algs: &[i32],
+    exclude: &[String],
+) -> Result<Response> {
     let (origin, rp) = passkey::resolve_rp(url, rp_id)?;
     let user_handle = bytes("user id", user_id, 1, 64)?;
     let challenge = bytes("challenge", challenge, 1, 1024)?;
@@ -318,7 +330,9 @@ mod tests {
         assert_eq!(handle(Some(&v), &b, &Request::PasskeyPoll { ticket: t.clone() }).unwrap(), Response::PasskeyWaiting);
         assert_eq!(b.awaiting().len(), 1);
         approve_create(&b, &mut v, &t).unwrap();
-        let Response::PasskeyCreated { credential_id, public_key, authenticator_data, client_data_json, .. } = handle(Some(&v), &b, &Request::PasskeyPoll { ticket: t.clone() }).unwrap() else { panic!("expected created") };
+        let Response::PasskeyCreated { credential_id, public_key, authenticator_data, client_data_json, .. } = handle(Some(&v), &b, &Request::PasskeyPoll { ticket: t.clone() }).unwrap() else {
+            panic!("expected created")
+        };
         // answer is handed out once
         assert_eq!(handle(Some(&v), &b, &Request::PasskeyPoll { ticket: t }).unwrap(), Response::PasskeyDeclined { fallback: false });
         let cd: serde_json::Value = serde_json::from_slice(&unb64u(&client_data_json).unwrap()).unwrap();

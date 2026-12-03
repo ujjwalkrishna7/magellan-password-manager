@@ -39,17 +39,17 @@ fn base32() -> &'static data_encoding::Encoding {
 }
 
 fn decode_seed(s: &str) -> Result<Zeroizing<Vec<u8>>> {
-    let cleaned: Zeroizing<String> = Zeroizing::new(
-        s.chars().filter(|c| !c.is_whitespace() && *c != '-' && *c != '=').collect::<String>().to_uppercase(),
-    );
+    let cleaned: Zeroizing<String> = Zeroizing::new(s.chars().filter(|c| !c.is_whitespace() && *c != '-' && *c != '=').collect::<String>().to_uppercase());
     if cleaned.is_empty() {
         return Err(Error::Invalid("empty authenticator key".into()));
     }
-    base32()
-        .decode(cleaned.as_bytes())
-        .map(Zeroizing::new)
-        .map_err(|_| Error::Invalid("authenticator key is not valid Base32".into()))
-        .and_then(|v| if v.is_empty() { Err(Error::Invalid("empty authenticator key".into())) } else { Ok(v) })
+    base32().decode(cleaned.as_bytes()).map(Zeroizing::new).map_err(|_| Error::Invalid("authenticator key is not valid Base32".into())).and_then(|v| {
+        if v.is_empty() {
+            Err(Error::Invalid("empty authenticator key".into()))
+        } else {
+            Ok(v)
+        }
+    })
 }
 
 impl Totp {
@@ -104,15 +104,7 @@ impl Totp {
                 Some((i, a)) => (Some(i.trim().to_string()), a.trim().to_string()),
                 None => (None, label.trim().to_string()),
             };
-            return Ok(Totp {
-                secret,
-                algo,
-                digits,
-                period,
-                steam: false,
-                issuer: issuer.or(label_issuer).filter(|s| !s.is_empty()),
-                account: Some(account).filter(|s| !s.is_empty()),
-            });
+            return Ok(Totp { secret, algo, digits, period, steam: false, issuer: issuer.or(label_issuer).filter(|s| !s.is_empty()), account: Some(account).filter(|s| !s.is_empty()) });
         }
         Ok(Totp { secret: decode_seed(s)?, algo: Algo::Sha1, digits: 6, period: 30, steam: false, issuer: None, account: None })
     }

@@ -1,4 +1,4 @@
-﻿//! Developer-only helpers (compiled out of release builds): demo data and framebuffer screenshots,
+//! Developer-only helpers (compiled out of release builds): demo data and framebuffer screenshots,
 //! used to check the UI without a human. Controlled by environment variables:
 //!   MAGELLAN_DEBUG_DEMO=1            start with an unlocked in-memory demo vault
 //!   MAGELLAN_DEBUG_NAV=<page>        generator | health | sync | import | settings | trash | edit | totp |
@@ -107,10 +107,25 @@ pub fn demo(app: &mut App, ctx: &egui::Context) {
         let mut pin = Item::login("Vault door PIN", "", "7-4-1-9-2", "");
         pin.meta.reprompt = true;
         lock_id = v.put(pin).unwrap();
-        card_id = v.put(Item::card("Visa Platinum", Card { holder: "Alice Example".into(), brand: "Visa".into(), number: "4111111111111111".into(), exp_month: "12".into(), exp_year: "2030".into(), code: "123".into() })).unwrap();
-        ident_id = v.put(Item::identity("Me", Identity { first_name: "Alice".into(), last_name: "Example".into(), email: "alice@example.com".into(), ssn: "123-45-6789".into(), city: "Lisbon".into(), ..Default::default() })).unwrap();
-        note_id = v.put(Item::note("Wi-Fi", "SSID: home
-Password: correct horse battery staple")).unwrap();
+        card_id = v
+            .put(Item::card(
+                "Visa Platinum",
+                Card { holder: "Alice Example".into(), brand: "Visa".into(), number: "4111111111111111".into(), exp_month: "12".into(), exp_year: "2030".into(), code: "123".into() },
+            ))
+            .unwrap();
+        ident_id = v
+            .put(Item::identity(
+                "Me",
+                Identity { first_name: "Alice".into(), last_name: "Example".into(), email: "alice@example.com".into(), ssn: "123-45-6789".into(), city: "Lisbon".into(), ..Default::default() },
+            ))
+            .unwrap();
+        note_id = v
+            .put(Item::note(
+                "Wi-Fi",
+                "SSID: home
+Password: correct horse battery staple",
+            ))
+            .unwrap();
         let trash = v.put(Item::login("Old forum", "bob", "oldpw", "https://forum.example")).unwrap();
         v.trash(&trash).unwrap();
     }
@@ -196,7 +211,17 @@ Password: correct horse battery staple")).unwrap();
         let req = if nav == "pkget" {
             Request::PasskeyGet { url: "https://login.demo.example/".into(), rp_id: Some("demo.example".into()), challenge: b64u(b"0123456789abcdef"), allow: vec![] }
         } else {
-            Request::PasskeyCreate { url: "https://login.demo.example/".into(), rp_id: Some("demo.example".into()), rp_name: "Demo Site".into(), user_id: b64u(b"u2"), user_name: "bob@demo.example".into(), user_display_name: "Bob".into(), challenge: b64u(b"0123456789abcdef"), algs: vec![-7], exclude: vec![] }
+            Request::PasskeyCreate {
+                url: "https://login.demo.example/".into(),
+                rp_id: Some("demo.example".into()),
+                rp_name: "Demo Site".into(),
+                user_id: b64u(b"u2"),
+                user_name: "bob@demo.example".into(),
+                user_display_name: "Bob".into(),
+                challenge: b64u(b"0123456789abcdef"),
+                algs: vec![-7],
+                exclude: vec![],
+            }
         };
         let r = magellan_core::passkey_flow::handle(Some(&*v), &app.shared.broker, &req);
         assert!(matches!(r, Some(magellan_core::ipc::proto_msg::Response::PasskeyPending { .. })), "{r:?}");

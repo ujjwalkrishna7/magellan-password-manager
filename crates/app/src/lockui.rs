@@ -26,7 +26,13 @@ fn paint_chart(painter: &egui::Painter, rect: Rect, center: Pos2) {
     }
     for k in 0..24 {
         let a = k as f32 * std::f32::consts::TAU / 24.0;
-        let (r0, r1) = if k % 6 == 0 { (64.0, 560.0) } else if k % 2 == 0 { (112.0, 420.0) } else { (176.0, 300.0) };
+        let (r0, r1) = if k % 6 == 0 {
+            (64.0, 560.0)
+        } else if k % 2 == 0 {
+            (112.0, 420.0)
+        } else {
+            (176.0, 300.0)
+        };
         let d = Vec2::new(a.cos(), a.sin());
         painter.line_segment([center + d * r0, center + d * r1], Stroke::new(1.0, theme::alpha(p.brass, if k % 6 == 0 { 20 } else { 10 })));
     }
@@ -320,7 +326,12 @@ impl App {
             return;
         };
         let p = pal();
-        Self::screen_header(ui, "One last step", "Save your Emergency Kit", "This Secret Key, together with your master password, opens your vault on any other device or from a Google Drive dump. It is shown only now.");
+        Self::screen_header(
+            ui,
+            "One last step",
+            "Save your Emergency Kit",
+            "This Secret Key, together with your master password, opens your vault on any other device or from a Google Drive dump. It is shown only now.",
+        );
         ui.spacing_mut().item_spacing.y = theme::S8;
         theme::well().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -371,4 +382,3 @@ impl App {
         }
     }
 }
-

@@ -85,6 +85,7 @@ impl<'a> Pen<'a> {
         let n = v.len();
         let mut out: Vec<Pos2> = vec![];
         let get = |i: usize| Vec2::new(v[i].0, v[i].1);
+        #[allow(clippy::needless_range_loop)] // the neighbours (i-1, i+1) are needed too
         for i in 0..n {
             let corner = (closed || (i > 0 && i + 1 < n)) && n > 2;
             if !corner {
@@ -120,10 +121,12 @@ impl<'a> Pen<'a> {
     }
     fn arc_pts(&self, cx: f32, cy: f32, r: f32, a0: f32, a1: f32) -> Vec<(f32, f32)> {
         let n = ((a1 - a0).abs() / TAU * 40.0).ceil().max(6.0) as usize;
-        (0..=n).map(|i| {
-            let a = a0 + (a1 - a0) * i as f32 / n as f32;
-            (cx + r * a.cos(), cy + r * a.sin())
-        }).collect()
+        (0..=n)
+            .map(|i| {
+                let a = a0 + (a1 - a0) * i as f32 / n as f32;
+                (cx + r * a.cos(), cy + r * a.sin())
+            })
+            .collect()
     }
     fn arc(&self, cx: f32, cy: f32, r: f32, a0: f32, a1: f32) {
         let pts = self.arc_pts(cx, cy, r, a0, a1);
@@ -311,10 +314,12 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, col: Color32) {
         Icon::Globe => {
             p.circle(12.0, 12.0, 9.0);
             p.line(&[(3.0, 12.0), (21.0, 12.0)]);
-            let ell: Vec<(f32, f32)> = (0..=32).map(|i| {
-                let a = i as f32 / 32.0 * TAU;
-                (12.0 + 4.2 * a.cos(), 12.0 + 9.0 * a.sin())
-            }).collect();
+            let ell: Vec<(f32, f32)> = (0..=32)
+                .map(|i| {
+                    let a = i as f32 / 32.0 * TAU;
+                    (12.0 + 4.2 * a.cos(), 12.0 + 9.0 * a.sin())
+                })
+                .collect();
             p.stroke_path(p.pts(&ell), true);
         }
         Icon::Puzzle => {
