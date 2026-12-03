@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="Magellan: the quantum-safe, local-first, open source password manager" width="100%">
+<img src="docs/images/banner-hud.png" alt="Magellan: the quantum-safe, local-first, open source password manager" width="100%">
 
 # Magellan: a quantum-safe password manager
 
@@ -24,8 +24,8 @@ No cloud. No account. No telemetry. Written in Rust.
 </div>
 
 <p align="center">
-  <img src="docs/images/screenshot-vault-dark.png" alt="Magellan vault in the dark theme: item list, GitHub login with a live authenticator code" width="49%">
-  <img src="docs/images/screenshot-vault-light.png" alt="Magellan vault in the light theme" width="49%">
+  <img src="docs/images/screenshot-vault-dark-hud.png" alt="Magellan vault in the dark theme: item list, GitHub login with a live authenticator code" width="49%">
+  <img src="docs/images/screenshot-vault-light-hud.png" alt="Magellan vault in the light theme" width="49%">
 </p>
 
 Magellan is a desktop password manager for people who want to own their data. Your vault is one
@@ -56,8 +56,8 @@ Item types: logins, cards, identities and secure notes, with folders, favourites
 URLs per login with match rules, password history and a trash with auto-purge.
 
 <p align="center">
-  <img src="docs/images/screenshot-unlock.png" alt="Magellan unlock screen" width="49%">
-  <img src="docs/images/screenshot-sync.png" alt="Magellan two-way sync page" width="49%">
+  <img src="docs/images/screenshot-unlock-hud.png" alt="Magellan unlock screen" width="49%">
+  <img src="docs/images/screenshot-sync-hud.png" alt="Magellan two-way sync page" width="49%">
 </p>
 
 ## Why quantum-safe?
@@ -147,7 +147,7 @@ registration of the browser bridge). The `magellan-core` crate is portable.
 The built-in **Browser setup** guide (Tools > Browser setup) does the work for you:
 
 <p align="center">
-  <img src="docs/images/screenshot-browser-setup.png" alt="Magellan browser setup guide" width="70%">
+  <img src="docs/images/screenshot-browser-setup-hud.png" alt="Magellan browser setup guide" width="70%">
 </p>
 
 1. **Install extension files.** Magellan writes the extension (embedded in the app) to a stable folder.
@@ -166,7 +166,7 @@ itself. Older versions show an *Extension update available* alert, and one click
 toolbar popup finishes it.
 
 <p align="center">
-  <img src="docs/images/extension-popup-update.png" alt="Toolbar popup showing the extension update notice with a Reload button" width="25%">
+  <img src="docs/images/extension-popup-update-hud.png" alt="Toolbar popup showing the extension update notice with a Reload button" width="25%">
 </p>
 
 **Why an extension at all?** Only the browser reliably knows which site a page really is, and only an
@@ -189,7 +189,7 @@ copied secrets go through the app's clipboard (kept out of clipboard history and
 ### Passkeys
 
 <p align="center">
-  <img src="docs/images/screenshot-passkey.png" alt="Magellan passkey approval prompt" width="60%">
+  <img src="docs/images/screenshot-passkey-hud.png" alt="Magellan passkey approval prompt" width="60%">
 </p>
 
 Magellan is a passkey provider for Chrome, Edge and Brave via the extension: sites can create passkeys in
