@@ -1832,7 +1832,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "magellan"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "arboard",
  "data-encoding",
@@ -1851,7 +1851,7 @@ dependencies = [
 
 [[package]]
 name = "magellan-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "aes",
  "aes-gcm-siv",
@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "magellan-host"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "magellan-core",
  "serde_json",

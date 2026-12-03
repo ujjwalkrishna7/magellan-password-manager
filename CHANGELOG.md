@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to Magellan. Versions follow [Semantic Versioning](https://semver.org/):
 `MAJOR.MINOR.PATCH`. Pre-1.0, a MINOR bump may change on-disk formats (Magellan always opens older
@@ -7,7 +7,7 @@ vaults and upgrades them; it never silently opens a vault written by a newer for
 The version lives in one place - `[workspace.package]` in `Cargo.toml` - and is stamped into the app,
 the installer and the browser extension by `scripts/bump-version.ps1`.
 
-## [Unreleased]
+## [0.2.1]
 
 ### Security
 - **Changing the master password or Secret Key now rotates the vault key.** Previously only the key's
