@@ -9,8 +9,8 @@ No cloud. No account. No telemetry. Written in Rust.
 
 [![CI](https://github.com/ujjwalkrishna7/magellan-password-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ujjwalkrishna7/magellan-password-manager/actions/workflows/ci.yml)
 [![Security audit](https://github.com/ujjwalkrishna7/magellan-password-manager/actions/workflows/security.yml/badge.svg)](https://github.com/ujjwalkrishna7/magellan-password-manager/actions/workflows/security.yml)
-[![Latest release](https://img.shields.io/github/v/release/ujjwalkrishna7/magellan-password-manager?color=3fbaa5)](https://github.com/ujjwalkrishna7/magellan-password-manager/releases/latest)
-[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-e3b865)](#license)
+[![Latest release](https://img.shields.io/github/v/release/ujjwalkrishna7/magellan-password-manager?color=4dff88)](https://github.com/ujjwalkrishna7/magellan-password-manager/releases/latest)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-f0f0f0)](#license)
 [![Rust 1.95+](https://img.shields.io/badge/rust-1.95%2B-orange?logo=rust)](https://www.rust-lang.org/)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?logo=windows)](https://github.com/ujjwalkrishna7/magellan-password-manager/releases/latest)
 
@@ -166,7 +166,7 @@ itself. Older versions show an *Extension update available* alert, and one click
 toolbar popup finishes it.
 
 <p align="center">
-  <img src="docs/images/extension-popup-update.png" alt="Toolbar popup showing the extension update notice with a Reload extension button" width="25%">
+  <img src="docs/images/extension-popup-update.png" alt="Toolbar popup showing the extension update notice with a Reload button" width="25%">
 </p>
 
 **Why an extension at all?** Only the browser reliably knows which site a page really is, and only an
