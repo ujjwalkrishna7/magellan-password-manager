@@ -7,6 +7,42 @@ vaults and upgrades them; it never silently opens a vault written by a newer for
 The version lives in one place - `[workspace.package]` in `Cargo.toml` - and is stamped into the app,
 the installer and the browser extension by `scripts/bump-version.ps1`.
 
+## [0.4.0]
+
+### Added
+- **Smarter browser extension.** Field detection now understands sign-in, sign-up, change-password,
+  username-first ("Next", then password) and two-step verification forms, including forms without a `<form>`
+  element, open shadow DOM, and verification codes split across one-digit boxes.
+- **Payment cards and addresses** fill from the in-page menu and the popup: card number, holder, expiry (single
+  field or month/year, text or drop-down), security code; names, email, phone, street, city, postcode and
+  country. Government IDs (SSN, passport, licence) are never sent to a page.
+- **Password generator in sign-up fields:** the in-page menu suggests a strong password and fills it into the
+  new and confirm fields; the popup generator adds passphrases, length and character options, and a strength
+  meter.
+- **Save and update prompts:** after you sign in or change a password, a bar offers to save the new login or
+  update the stored one, including on single-page apps that never navigate. It survives a redirect, is not
+  shown after a failed sign-in, and has *Never for this site*.
+- **Toolbar popup:** tabs for this site, the whole vault (search and filters), the generator and settings;
+  item details with masked secrets, live verification codes, copy buttons and website links; lock button.
+- Right-click menu (fill, copy username/password/code, generate), toolbar badge with the number of logins for
+  the site, keyboard shortcuts (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd> fills and cycles,
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>9</kbd> generates), the last-used login first, and the 2FA code copied
+  after a fill for the next step.
+- The extension reloads itself when the app writes a newer version of its files.
+
+### Changed
+- The in-field button and menus use the Magellan crest instead of a plain "M".
+- Autofill works in frames: same-site frames fill directly, a frame that another site embeds asks for
+  confirmation first.
+
+### Security
+- Hidden decoy fields (off-screen, transparent, clipped, tiny) are never filled.
+- The in-page UI uses a closed shadow root and checks that it was visible, unobscured, not faded and settled
+  for 400 ms before acting on a click or Enter.
+- New popup-only requests (vault list, item details, codes, copy, lock) are refused for content scripts. Item
+  details never contain passwords, full card numbers or codes; copying goes through the app's clipboard.
+- Background look-ups (badge, save preview, lock) never start the app.
+
 ## [0.3.0]
 
 ### Changed

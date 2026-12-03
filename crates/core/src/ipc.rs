@@ -271,6 +271,7 @@ pub fn connect_to_app(dir: &Path, timeout: std::time::Duration) -> Result<Secure
 // ------------------------------------------------------------------------------------------
 
 pub mod proto_msg {
+    use crate::model::ItemKind;
     use serde::{Deserialize, Serialize};
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -286,23 +287,101 @@ pub mod proto_msg {
         Query {
             url: String,
         },
+        /// Same answer as `Query`, but the native host never starts the app for it: used for
+        /// background lookups (toolbar badge, field hints, context menu) the user did not ask for.
+        Peek {
+            url: String,
+        },
         /// Credentials for one item on one page; the app re-verifies the URL match.
         Fill {
             id: String,
             url: String,
+        },
+        /// Payment card fields for a user-chosen card, to fill into a checkout form on `url`.
+        FillCard {
+            id: String,
+            url: String,
+        },
+        /// Identity (name, address, contact) fields for a user-chosen identity, to fill on `url`.
+        /// Government numbers (SSN, passport, licence) are never released for filling.
+        FillIdentity {
+            id: String,
+            url: String,
+        },
+        /// Vault browsing for the toolbar popup: metadata of items matching `query`, optionally of
+        /// the given kinds only. Never secrets.
+        List {
+            #[serde(default)]
+            query: String,
+            #[serde(default)]
+            kinds: Vec<ItemKind>,
+        },
+        /// Display details of one item for the popup. Secret values are masked; they can only be
+        /// copied through the app (`Copy`).
+        Item {
+            id: String,
+        },
+        /// The current authenticator code of one item.
+        Totp {
+            id: String,
+        },
+        /// Put one field of one item on the clipboard. The app does the copying (excluded from
+        /// clipboard history and cloud sync, cleared after the user's timeout), so the secret never
+        /// passes through the browser.
+        Copy {
+            id: String,
+            field: String,
+        },
+        /// Put text the extension already holds (a freshly generated password) on the clipboard
+        /// through the app, with the same history exclusion and auto-clear.
+        CopyText {
+            text: String,
         },
         Generate {
             #[serde(default)]
             length: Option<usize>,
             #[serde(default)]
             symbols: Option<bool>,
+            #[serde(default)]
+            digits: Option<bool>,
+            #[serde(default)]
+            uppercase: Option<bool>,
+            #[serde(default)]
+            avoid_ambiguous: Option<bool>,
+            /// Diceware passphrase instead of a character password.
+            #[serde(default)]
+            passphrase: Option<bool>,
+            #[serde(default)]
+            words: Option<usize>,
+            #[serde(default)]
+            separator: Option<String>,
+            #[serde(default)]
+            capitalize: Option<bool>,
+            #[serde(default)]
+            number: Option<bool>,
         },
-        /// A login the user just submitted on a page; the app asks the user before storing.
-        SaveLogin {
+        /// What saving this login would do (`new`, `update` or `exists`), so the extension can
+        /// offer the right prompt. Stores nothing.
+        SavePreview {
             url: String,
             username: String,
             password: String,
         },
+        /// A login the user just submitted on a page. Without `approved` the app asks the user
+        /// before storing; `approved` means the user already chose "Save" in the extension's own
+        /// prompt (never honoured for items that require the master password).
+        SaveLogin {
+            url: String,
+            username: String,
+            password: String,
+            #[serde(default)]
+            approved: bool,
+        },
+        /// Bring the Magellan window to the front (e.g. to unlock it). (Empty struct variants, unlike
+        /// unit variants, reject unknown fields.)
+        ShowApp {},
+        /// Lock the vault now.
+        Lock {},
         /// WebAuthn registration. All binary fields are base64url. The user must approve in the app.
         PasskeyCreate {
             url: String,
@@ -346,8 +425,50 @@ pub mod proto_msg {
         pub name: String,
         pub username: String,
         pub has_totp: bool,
+        #[serde(default)]
+        pub favorite: bool,
+        /// Needs the master password: the browser cannot fill it.
+        #[serde(default)]
+        pub reprompt: bool,
+        #[serde(default)]
+        pub has_passkey: bool,
     }
 
+    /// One vault item as the popup lists it (no secrets).
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    pub struct ItemInfo {
+        pub id: String,
+        pub kind: ItemKind,
+        pub name: String,
+        /// Second line: username, card brand and last digits, identity name...
+        pub sub: String,
+        /// Host of the first website, for display.
+        #[serde(default)]
+        pub host: String,
+        #[serde(default)]
+        pub favorite: bool,
+        #[serde(default)]
+        pub reprompt: bool,
+        #[serde(default)]
+        pub has_passkey: bool,
+    }
+
+    /// One row of the popup's item view. `secret` values arrive masked; `copy` says whether the
+    /// field can be copied with `Request::Copy { field: key }`.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    pub struct DetailField {
+        pub key: String,
+        pub label: String,
+        pub value: String,
+        #[serde(default)]
+        pub secret: bool,
+        #[serde(default)]
+        pub copy: bool,
+    }
+
+    // One short-lived reply per message: the size of the largest variant (an identity's fields)
+    // does not matter, and boxing would complicate the wire format's serde mapping.
+    #[allow(clippy::large_enum_variant)]
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(tag = "t", rename_all = "snake_case")]
     pub enum Response {
@@ -361,13 +482,68 @@ pub mod proto_msg {
         Matches {
             items: Vec<MatchInfo>,
         },
+        Items {
+            items: Vec<ItemInfo>,
+            /// More items matched than were returned: narrow the search.
+            #[serde(default)]
+            truncated: bool,
+        },
+        ItemDetail {
+            item: ItemInfo,
+            fields: Vec<DetailField>,
+            /// Websites as openable `https://` / `http://` URLs.
+            #[serde(default)]
+            urls: Vec<String>,
+            #[serde(default)]
+            has_totp: bool,
+        },
         Fill {
             username: String,
             password: String,
             totp: Option<String>,
         },
+        Card {
+            holder: String,
+            brand: String,
+            number: String,
+            exp_month: String,
+            exp_year: String,
+            code: String,
+        },
+        Identity {
+            title: String,
+            first_name: String,
+            middle_name: String,
+            last_name: String,
+            company: String,
+            email: String,
+            phone: String,
+            username: String,
+            address1: String,
+            address2: String,
+            address3: String,
+            city: String,
+            state: String,
+            postal_code: String,
+            country: String,
+        },
+        Totp {
+            code: String,
+            remaining: u64,
+            period: u64,
+        },
         Generated {
             password: String,
+            /// Theoretical strength of the generator settings used.
+            #[serde(default)]
+            bits: f64,
+        },
+        /// `action`: `new` (no such login), `update` (same site and username, different
+        /// password: `name` is the existing item) or `exists` (already stored as is).
+        SavePreview {
+            action: String,
+            #[serde(default)]
+            name: String,
         },
         Queued,
         /// A passkey prompt is waiting for the user; poll with this ticket.
@@ -646,7 +822,20 @@ mod tests {
         assert!(serde_json::from_str::<Request>(r#"{"t":"rm_rf"}"#).is_err());
         assert!(serde_json::from_str::<Request>(r#"{"t":"fill","id":"a"}"#).is_err());
         let g: Request = serde_json::from_str(r#"{"t":"generate"}"#).unwrap();
-        assert_eq!(g, Request::Generate { length: None, symbols: None });
+        assert_eq!(
+            g,
+            Request::Generate { length: None, symbols: None, digits: None, uppercase: None, avoid_ambiguous: None, passphrase: None, words: None, separator: None, capitalize: None, number: None }
+        );
+        // Older extensions omit `approved`: it defaults to "ask in the app".
+        let s: Request = serde_json::from_str(r#"{"t":"save_login","url":"https://a.com","username":"u","password":"p"}"#).unwrap();
+        assert!(matches!(s, Request::SaveLogin { approved: false, .. }));
+        assert!(serde_json::from_str::<Request>(r#"{"t":"show_app","x":1}"#).is_err());
+        assert_eq!(serde_json::from_str::<Request>(r#"{"t":"show_app"}"#).unwrap(), Request::ShowApp {});
+        assert_eq!(serde_json::to_string(&Request::Lock {}).unwrap(), r#"{"t":"lock"}"#);
+        assert!(serde_json::from_str::<Request>(r#"{"t":"copy","id":"a"}"#).is_err());
+        // Older apps' replies (no new optional fields) still parse in this version.
+        let m: Response = serde_json::from_str(r#"{"t":"matches","items":[{"id":"a","name":"n","username":"u","has_totp":false}]}"#).unwrap();
+        assert!(matches!(m, Response::Matches { items } if !items[0].reprompt));
         let resp = Response::err("locked", "vault is locked");
         let j = serde_json::to_string(&resp).unwrap();
         assert_eq!(serde_json::from_str::<Response>(&j).unwrap(), resp);

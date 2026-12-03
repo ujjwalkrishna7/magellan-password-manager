@@ -865,6 +865,34 @@ impl App {
         }
     }
 
+    /// Act on what the browser extension asked for (see `service::Effect`). Runs on the UI thread
+    /// because it owns the window, the clipboard (and its auto-clear timer) and the vault file.
+    fn handle_extension_requests(&mut self, ctx: &egui::Context) {
+        use std::sync::atomic::Ordering;
+        if self.shared.show_request.swap(false, Ordering::SeqCst) {
+            self.pk_auto_shown = false;
+            self.show_window(ctx);
+            self.last_input = Instant::now();
+        }
+        if self.shared.lock_request.swap(false, Ordering::SeqCst) && self.screen == Screen::Main {
+            self.lock();
+            self.toast("Locked from the browser", false);
+        }
+        let clips: Vec<(Zeroizing<String>, String)> = std::mem::take(&mut *self.shared.clip_requests.lock().unwrap_or_else(|p| p.into_inner()));
+        if let Some((text, label)) = clips.into_iter().last() {
+            self.copy(&text, &label);
+        }
+        // Saves the user already approved in the browser's own "Save login?" prompt.
+        if self.screen == Screen::Main {
+            while let Some((idx, update)) = {
+                let q = self.shared.pending.lock().unwrap_or_else(|p| p.into_inner());
+                q.iter().position(|p| p.approved).map(|i| (i, q[i].existing_id.is_some()))
+            } {
+                self.accept_pending(idx, update);
+            }
+        }
+    }
+
     pub fn pending_snapshot(&self) -> Vec<PendingSave> {
         self.shared.pending.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
@@ -898,6 +926,7 @@ impl App {
         }
         self.poll_task();
         self.handle_tray(ctx);
+        self.handle_extension_requests(ctx);
         self.apply_capture_protection();
         if let Some((at, _)) = &self.clip_clear {
             if Instant::now() >= *at {

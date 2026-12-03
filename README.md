@@ -44,7 +44,7 @@ that never leaves your devices, and a post-quantum key exchange for the browser 
 | **Quantum-resistant encryption** | AES-256-GCM-SIV inside XChaCha20-Poly1305 (two independent keys), Argon2id key derivation, and a 256-bit Secret Key. No RSA or elliptic-curve primitive protects stored data. |
 | **Post-quantum browser channel** | The browser extension, native host and app talk over an **ML-KEM-1024** (FIPS 203) authenticated, encrypted loopback channel. |
 | **Passkeys (WebAuthn)** | Create and use passkeys stored in your vault. Every request needs an explicit approval in the app, and the app (not the web page) validates the site. |
-| **Browser autofill** | Chrome, Edge and Brave: fill logins and 2FA codes, generate passwords, and get "save this login?" prompts. Fills only on a real click, only on the matched origin. |
+| **Browser autofill** | Chrome, Edge and Brave: logins, 2FA codes (including split one-digit boxes), payment cards and addresses; a password generator in sign-up fields; "save / update this login?" prompts; vault search, copy and keyboard shortcuts in the toolbar popup. Fills only on a real click, only on the matched origin, never into hidden decoy fields. |
 | **Built-in authenticator** | TOTP codes (SHA-1/256/512, 6 to 8 digits, `otpauth://`, Steam) next to the login that needs them. |
 | **Two-way sync, no server** | Sync through any cloud-drive folder. Per-item merge, tombstones for deletions, and a preview of what will change. |
 | **Bitwarden import** | Bitwarden JSON, password-protected (PBKDF2 / Argon2id) exports, plus Chrome, Firefox and LastPass CSV. |
@@ -151,11 +151,14 @@ The built-in **Browser setup** guide (Tools > Browser setup) does the work for y
    admin rights). The extension ID is pinned, so there is nothing to copy. The page shows a live
    "Connected" status.
 4. Keep Magellan running (it can live in the tray) and unlocked. On a login page click the Magellan button in
-   the field, use the toolbar popup, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>.
+   the field, use the toolbar popup or the right-click menu, or press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd>
+   (press again to cycle through logins). <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>9</kbd> fills a new password into
+   a sign-up form; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> opens the popup.
 
 **Updates.** Chrome does not update extensions loaded from a folder by itself. When a Magellan update ships
-a newer extension, the app rewrites the folder and shows an *Extension update available* alert; one click on
-**Reload extension** in the toolbar popup finishes it.
+a newer extension, the app rewrites the folder; from 0.4.0 the extension notices the new files and reloads
+itself. Older versions show an *Extension update available* alert, and one click on **Reload extension** in the
+toolbar popup finishes it.
 
 <p align="center">
   <img src="docs/images/extension-popup-update.png" alt="Toolbar popup showing the extension update notice with a Reload extension button" width="25%">
@@ -169,9 +172,14 @@ keyloggers and mis-focused windows, so Magellan does not use it as its main path
 **How it is protected.** The extension talks to a tiny host process, which talks to the running app over
 loopback using a channel keyed with ML-KEM-1024 plus a local pre-shared key. Requests are strictly typed.
 The app re-checks the page URL itself (https only, plus http on loopback), never trusts the page's claims,
-fills only on a real user click in the top frame, refuses items flagged "ask for master password", and only
-*queues* "save this login" prompts for you to approve. The in-page button ignores clicks unless the browser
-confirms it was visible, unobscured and stationary (clickjacking defence).
+fills only on a real user click, and refuses items flagged "ask for master password". Each frame gets only
+what its own origin matches; a login form inside a frame that another site embeds needs a second, deliberate
+click. Fields a person cannot see (off-screen, transparent, clipped: typical decoys) are never filled. The
+in-page menu and save bar live in a closed shadow root the page cannot script, and they ignore clicks unless
+the browser confirms they were visible, unobscured and on screen for a moment (clickjacking defence). A "save"
+only happens after you press **Save** on that bar (otherwise it waits in the app for your approval). Vault
+browsing, item details, codes and copying are available to the toolbar popup only, never to web pages, and
+copied secrets go through the app's clipboard (kept out of clipboard history and cleared automatically).
 
 ### Passkeys
 

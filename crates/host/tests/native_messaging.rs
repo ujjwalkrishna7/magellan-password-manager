@@ -144,3 +144,25 @@ fn host_relays_the_extension_version_report() {
     let seen = app.join().unwrap();
     assert_eq!(seen[0], Request::Hello { version: "0.2.0".into() });
 }
+
+#[test]
+fn background_lookups_never_start_the_app() {
+    // No app is listening. If the host tried to launch one for these, the test would still pass
+    // here (MAGELLAN_NO_LAUNCH is unset), so instead assert they fail fast with `no_app`: a launch
+    // attempt waits ~8 s for the app to come up.
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = Command::new(env!("CARGO_BIN_EXE_magellan-host")).env("MAGELLAN_HOME", dir.path()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut stdin = host.stdin.take().unwrap();
+    let mut stdout = host.stdout.take().unwrap();
+    for req in [r#"{"t":"peek","url":"https://github.com"}"#, r#"{"t":"lock"}"#, r#"{"t":"hello","version":"0.4.0"}"#, r#"{"t":"save_preview","url":"https://a.com","username":"u","password":"p"}"#] {
+        let t = std::time::Instant::now();
+        stdin.write_all(&frame(req)).unwrap();
+        match read_reply(&mut stdout) {
+            Response::Error { code, .. } => assert_eq!(code, "no_app", "{req}"),
+            other => panic!("{req}: {other:?}"),
+        }
+        assert!(t.elapsed() < std::time::Duration::from_secs(5), "{req} tried to start the app");
+    }
+    drop(stdin);
+    assert!(host.wait().unwrap().success());
+}

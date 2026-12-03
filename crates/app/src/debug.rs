@@ -227,7 +227,13 @@ Password: correct horse battery staple",
         assert!(matches!(r, Some(magellan_core::ipc::proto_msg::Response::PasskeyPending { .. })), "{r:?}");
     }
     if std::env::var_os("MAGELLAN_DEBUG_NOPENDING").is_none() {
-        app.shared.pending.lock().unwrap().push(PendingSave { url: "https://new-site.example/login".into(), username: "alice".into(), password: Zeroizing::new("pw".into()), existing_id: None });
+        app.shared.pending.lock().unwrap().push(PendingSave {
+            url: "https://new-site.example/login".into(),
+            username: "alice".into(),
+            password: Zeroizing::new("pw".into()),
+            existing_id: None,
+            approved: false,
+        });
     }
 }
 

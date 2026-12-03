@@ -81,9 +81,11 @@ fn relay(dir: &Path, chan: &mut Option<SecureChannel<TcpStream>>, msg: &[u8]) ->
         Ok(b) => b,
         Err(_) => return error_body("bad_request", "malformed request"),
     };
-    // A version report is informational: it must never start the app (e.g. when the browser
-    // reloads the extension while Magellan is closed).
-    let may_launch = !matches!(req, Request::Hello { .. });
+    // Only something the user asked for may start the app. A version report, a background lookup
+    // (toolbar badge, field hint, context menu, "save this login?" check after a form submit) or a
+    // lock request must never do so, e.g. merely because the user browsed to a page or signed in to
+    // a site while Magellan is closed.
+    let may_launch = !matches!(req, Request::Hello { .. } | Request::Peek { .. } | Request::SavePreview { .. } | Request::Lock {});
     for attempt in 0..2 {
         if chan.is_none() {
             *chan = connect(dir, attempt == 0 && may_launch);

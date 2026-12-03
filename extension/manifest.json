@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Magellan",
-  "version": "0.3.0",
-  "description": "Fill logins, 2FA codes and strong passwords from your local Magellan vault. No cloud, no server.",
+  "version": "0.4.0",
+  "description": "Fill logins, 2FA codes, cards, identities and strong passwords from your local Magellan vault. No cloud, no server.",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -10,9 +10,13 @@
     "128": "icons/icon-128.png"
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo6tAXGCgJsDRJ8yMfoJs2tkQY180T5MiplxzCIRIu+wJgW+nmMCsmk8JEs8LT1+jZ/Hu0JfVE3Xl+ktdIjVakcIGvdFu62F2ny/stzcWWWEp1UXOgF0Lxer5TD1lEtm+gp628owy5HF3vMl1ojo+3eYFNU302RR2ReZTCpcjFvGBfiSrKMo1AkZKrfz6WR45ZcCB+Fj4bwGcsHN9gnhxg+rpcug/HdLEZshXfjYqKBdvLHD4wsbJrvR1HMTig5N5BZupeRK00f6QRuIU4LuLvwOHfK/LpBAdRbfWzAWbEYR/1/jEiFcyF1EkMhNaeiQLU6eZ18LLyAmbYWfXY0FrcwIDAQAB",
+  "minimum_chrome_version": "116",
   "permissions": [
     "nativeMessaging",
-    "tabs"
+    "tabs",
+    "storage",
+    "contextMenus",
+    "favicon"
   ],
   "background": {
     "service_worker": "background.js"
@@ -50,7 +54,7 @@
       "js": [
         "content.js"
       ],
-      "all_frames": false,
+      "all_frames": true,
       "run_at": "document_idle"
     }
   ],
@@ -65,14 +69,26 @@
     }
   },
   "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+M"
+      },
+      "description": "Open the Magellan popup"
+    },
     "fill-login": {
       "suggested_key": {
         "default": "Ctrl+Shift+L"
       },
-      "description": "Fill the login for this page"
+      "description": "Fill the login for this page (press again to cycle through logins)"
+    },
+    "generate-password": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+9"
+      },
+      "description": "Generate a password, fill it into the focused field and copy it"
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'"
+    "extension_pages": "script-src 'self'; object-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
   }
 }

@@ -81,6 +81,15 @@ pub fn any_match(uris: &[LoginUri], page: &str) -> bool {
     uris.iter().any(|u| matches(u, page))
 }
 
+/// A stored website as a URL that is safe to open in a browser tab: `http(s)` only, scheme-less
+/// entries get `https://`, and user-info (`user:pw@`) is stripped so it cannot spoof the host.
+pub fn launch_url(stored: &str) -> Option<String> {
+    let mut u = parse_stored(stored)?;
+    let _ = u.set_username("");
+    let _ = u.set_password(None);
+    Some(u.to_string())
+}
+
 /// Human-friendly host for display (`https://www.example.com/x` -> `www.example.com`).
 pub fn display_host(url: &str) -> String {
     parse_stored(url).and_then(|u| u.host_str().map(|s| s.to_string())).unwrap_or_else(|| url.to_string())
@@ -190,6 +199,16 @@ mod tests {
         assert!(any_match(&uris, "https://b.com"));
         assert!(!any_match(&uris, "https://c.com"));
         assert!(!any_match(&[], "https://c.com"));
+    }
+
+    #[test]
+    fn launch_url_is_web_only_and_strips_userinfo() {
+        assert_eq!(launch_url("example.com/login").as_deref(), Some("https://example.com/login"));
+        assert_eq!(launch_url("https://user:pw@example.com/").as_deref(), Some("https://example.com/"));
+        assert_eq!(launch_url("http://localhost:3000").as_deref(), Some("http://localhost:3000/"));
+        for bad in ["javascript:alert(1)", "file:///c:/x", "data:text/html,x", "", "androidapp://com.x"] {
+            assert_eq!(launch_url(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

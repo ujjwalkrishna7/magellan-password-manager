@@ -3,7 +3,7 @@
 
 use magellan_core::ipc::{self, proto_msg::*};
 use magellan_core::passkey_flow::{self, Broker};
-use magellan_core::service::{self, PendingSave};
+use magellan_core::service::{self, Effect, PendingSave};
 use magellan_core::vault::Vault;
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -26,6 +26,13 @@ pub struct Shared {
     pub last_host_seen: AtomicU64,
     /// Version the connected browser extension last reported (`Hello`).
     pub ext_version: Mutex<Option<String>>,
+    /// The extension asked to bring the window forward (e.g. "Unlock Magellan").
+    pub show_request: std::sync::atomic::AtomicBool,
+    /// The extension asked to lock the vault now.
+    pub lock_request: std::sync::atomic::AtomicBool,
+    /// Text the extension asked the app to copy: `(text, label)`. Done by the UI thread, which owns
+    /// the clipboard and its auto-clear timer.
+    pub clip_requests: Mutex<Vec<(zeroize::Zeroizing<String>, String)>>,
 }
 
 impl Shared {
@@ -50,6 +57,13 @@ impl Shared {
             }
         }
     }
+}
+
+fn effect_pending(shared: &Shared) -> bool {
+    shared.show_request.load(Ordering::SeqCst)
+        || shared.lock_request.load(Ordering::SeqCst)
+        || shared.clip_requests.lock().map(|q| !q.is_empty()).unwrap_or(false)
+        || shared.pending.lock().map(|q| !q.is_empty()).unwrap_or(false)
 }
 
 fn unix_now() -> u64 {
@@ -92,7 +106,7 @@ fn serve(shared: &Shared, stream: std::net::TcpStream, psk: &[u8; 32]) {
     let _ = ch.get_ref().set_read_timeout(Some(Duration::from_secs(300)));
     while let Ok(msg) = ch.recv() {
         shared.last_host_seen.store(unix_now(), Ordering::Relaxed);
-        let (mut resp, pending) = match serde_json::from_slice::<Request>(&msg) {
+        let (mut resp, effect) = match serde_json::from_slice::<Request>(&msg) {
             Ok(req) => {
                 if let Request::Hello { version } = &req {
                     if service::parse_version(version).is_some() {
@@ -119,12 +133,26 @@ fn serve(shared: &Shared, stream: std::net::TcpStream, psk: &[u8; 32]) {
         if let Response::Status { ext_update, .. } = &mut resp {
             *ext_update = shared.outdated_extension().is_some();
         }
-        if let Some(p) = pending {
-            if let Ok(mut q) = shared.pending.lock() {
-                if q.len() < 20 {
-                    q.push(p);
+        match effect {
+            Some(Effect::Save(p)) => {
+                if let Ok(mut q) = shared.pending.lock() {
+                    if q.len() < 20 {
+                        q.push(p);
+                    }
                 }
             }
+            Some(Effect::Copy { text, label }) => {
+                if let Ok(mut q) = shared.clip_requests.lock() {
+                    // Only the latest copy matters; never let requests pile up secrets in memory.
+                    q.clear();
+                    q.push((text, label));
+                }
+            }
+            Some(Effect::ShowApp) => shared.show_request.store(true, Ordering::SeqCst),
+            Some(Effect::Lock) => shared.lock_request.store(true, Ordering::SeqCst),
+            None => {}
+        }
+        if effect_pending(shared) {
             shared.wake();
         }
         let Ok(body) = serde_json::to_vec(&resp) else { break };

@@ -218,7 +218,7 @@ fn browser_extension_path_over_real_tcp_with_mlkem_channel() {
     assert_eq!(totp.unwrap().len(), 6);
     // Phishing page asking for GitHub's credentials is refused by the app.
     assert!(matches!(call(Request::Fill { id, url: "https://github.com.evil.example".into() }), Response::Error { .. }));
-    assert!(matches!(call(Request::SaveLogin { url: "https://new.example".into(), username: "me".into(), password: "pw".into() }), Response::Queued));
+    assert!(matches!(call(Request::SaveLogin { url: "https://new.example".into(), username: "me".into(), password: "pw".into(), approved: false }), Response::Queued));
     drop(call);
     drop(ch);
     assert_eq!(app.join().unwrap(), 1);
