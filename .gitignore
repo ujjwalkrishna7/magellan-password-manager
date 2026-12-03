@@ -1,0 +1,27 @@
+# Build output
+/target/
+/dist/
+
+# Local tooling / editor state (not part of the project)
+/.claude/
+/.agents/
+/skills-lock.json
+.vscode/
+.idea/
+
+# Never commit secrets or local vault data
+*.mgv
+*.mgv.bak
+host.key
+config.json
+instance.lock
+ipc.json
+Magellan-Emergency-Kit*.txt
+magellan-plaintext-export.json
+.env
+.env.*
+
+# OS junk
+Thumbs.db
+.DS_Store
+desktop.ini

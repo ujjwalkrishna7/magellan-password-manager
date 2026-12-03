@@ -1,0 +1,35 @@
+[package]
+name = "magellan-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+aes = "0.9.4"
+aes-gcm-siv = "0.12.1"
+argon2 = "0.6.0"
+cbc = "0.2.1"
+chacha20poly1305 = "0.11.0"
+csv = "1.4.0"
+data-encoding = "2.11.1"
+getrandom = "0.4.3"
+hkdf = "0.13.0"
+hmac = "0.13.0"
+libcrux-ml-kem = "0.0.12"
+p256 = { version = "0.14.0", features = ["ecdsa", "pkcs8"] }
+pbkdf2 = "0.13.0"
+percent-encoding = "2.3.2"
+psl = "2.1.270"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+subtle = "2.6.1"
+thiserror = "2.0.21"
+time = { version = "0.3.55", features = ["parsing", "formatting"] }
+unicode-normalization = "0.1.26"
+url = "2.5.9"
+zeroize = { version = "1.9.2", features = ["zeroize_derive"] }
+
+[dev-dependencies]
+ciborium = "0.2.2"
+tempfile = "3.27.0"

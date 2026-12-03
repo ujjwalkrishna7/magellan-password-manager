@@ -1,0 +1,7 @@
+* text=auto
+
+# Binary assets: never touch line endings
+*.ttf binary
+*.ico binary
+*.exe binary
+*.png binary

@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><span class="logo">M</span><strong>Magellan</strong><span id="state" class="state"></span></header>
+  <section id="logins"><div class="muted">Loading...</div></section>
+  <section>
+    <div class="label">Password generator</div>
+    <div class="row">
+      <input id="out" readonly spellcheck="false">
+      <button id="copy">Copy</button>
+    </div>
+    <div class="row">
+      <input id="len" type="range" min="12" max="64" value="24">
+      <span id="lenv">24</span>
+      <label><input id="sym" type="checkbox" checked> symbols</label>
+      <button id="regen">New</button>
+    </div>
+  </section>
+  <script src="popup.js"></script>
+</body>
+</html>

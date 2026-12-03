@@ -1,0 +1,66 @@
+{
+  "manifest_version": 3,
+  "name": "Magellan",
+  "version": "0.2.0",
+  "description": "Fill logins, 2FA codes and strong passwords from your local Magellan vault. No cloud, no server.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAo6tAXGCgJsDRJ8yMfoJs2tkQY180T5MiplxzCIRIu+wJgW+nmMCsmk8JEs8LT1+jZ/Hu0JfVE3Xl+ktdIjVakcIGvdFu62F2ny/stzcWWWEp1UXOgF0Lxer5TD1lEtm+gp628owy5HF3vMl1ojo+3eYFNU302RR2ReZTCpcjFvGBfiSrKMo1AkZKrfz6WR45ZcCB+Fj4bwGcsHN9gnhxg+rpcug/HdLEZshXfjYqKBdvLHD4wsbJrvR1HMTig5N5BZupeRK00f6QRuIU4LuLvwOHfK/LpBAdRbfWzAWbEYR/1/jEiFcyF1EkMhNaeiQLU6eZ18LLyAmbYWfXY0FrcwIDAQAB",
+  "permissions": [
+    "nativeMessaging",
+    "tabs"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "passkey-page.js"
+      ],
+      "world": "MAIN",
+      "all_frames": false,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "passkey-bridge.js"
+      ],
+      "all_frames": false,
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://*/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Magellan"
+  },
+  "commands": {
+    "fill-login": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L"
+      },
+      "description": "Fill the login for this page"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

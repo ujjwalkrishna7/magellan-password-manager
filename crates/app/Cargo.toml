@@ -1,0 +1,25 @@
+[package]
+name = "magellan"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+arboard = "3.7.0"
+data-encoding = "2.11.1"
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow"] }
+magellan-core = { path = "../core" }
+rfd = "0.18.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+zeroize = "1.9.2"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+
+[target."cfg(windows)".build-dependencies]
+winresource = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+webpki-roots = "1"
