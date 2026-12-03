@@ -66,7 +66,7 @@ impl App {
         }
         let mut act = Act::None;
         let ui_state = &mut self.pk_ui;
-        w::modal(ctx, "passkey", Icon::Passkey, Tone::Brass, "Passkey request", 440.0, |ui| {
+        w::modal(ctx, "passkey", Icon::Passkey, Tone::Venom, "Passkey request", 440.0, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             match &ask {
                 Ask::Create(a) => {

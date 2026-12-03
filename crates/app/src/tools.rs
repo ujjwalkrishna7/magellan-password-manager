@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 fn stat_tile(ui: &mut egui::Ui, n: usize, label: &str, color: Color32) {
     let p = pal();
-    egui::Frame::new().fill(p.input).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(theme::R_MD)).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+    egui::Frame::new().fill(p.input).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::ZERO).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
         ui.set_min_width(92.0);
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.label(RichText::new(n.to_string()).family(theme::semibold_family()).size(22.0).color(color));
@@ -95,7 +95,7 @@ impl App {
                     } else if ch.is_alphabetic() {
                         p.text
                     } else {
-                        p.brass
+                        p.venom
                     };
                     job.append(&ch.to_string(), 0.0, egui::TextFormat { font_id: theme::font_mono(19.0), color, ..Default::default() });
                 }
@@ -182,21 +182,20 @@ impl App {
             w::card(ui, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 40.0), Sense::click());
                 if resp.hovered() {
-                    ui.painter().rect_filled(rect.expand2(Vec2::new(8.0, 4.0)), CornerRadius::same(theme::R_MD), theme::alpha(p.text, 8));
+                    ui.painter().rect_filled(rect.expand2(Vec2::new(8.0, 4.0)), CornerRadius::ZERO, theme::alpha(p.text, 8));
                 }
                 let tile = Rect::from_min_size(rect.left_top() + Vec2::new(0.0, 2.0), Vec2::splat(36.0));
-                ui.painter().rect_filled(tile, CornerRadius::same(10), tone.colors().1);
-                icons::paint(ui.painter(), Rect::from_center_size(tile.center(), Vec2::splat(18.0)), icon, fg);
+                w::paint_icon_tile(ui.painter(), tile, icon, tone);
                 ui.painter().text(Pos2::new(tile.right() + 12.0, rect.center().y - 8.0), Align2::LEFT_CENTER, title, theme::font_semi(theme::FS_BODY), p.text);
                 ui.painter().text(Pos2::new(tile.right() + 12.0, rect.center().y + 9.0), Align2::LEFT_CENTER, hint, theme::font_body(11.5), p.muted);
                 let cx = rect.right() - 16.0;
                 icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(cx, rect.center().y), Vec2::splat(14.0)), if open { Icon::ChevronUp } else { Icon::ChevronDown }, p.muted);
-                let cnt = ids.len().to_string();
-                let g = ui.painter().layout_no_wrap(cnt, theme::font_semi(12.0), fg);
-                let bw = g.size().x + 16.0;
-                let br = Rect::from_center_size(Pos2::new(cx - 22.0 - bw / 2.0, rect.center().y), Vec2::new(bw, 22.0));
-                ui.painter().rect_filled(br, CornerRadius::same(11), tone.colors().1);
-                ui.painter().galley(Pos2::new(br.center().x - g.size().x / 2.0, br.center().y - g.size().y / 2.0), g, fg);
+                let cnt = format!("{:02}", ids.len());
+                let sc = crate::pixel::snap_scale(ui.painter(), 2.0);
+                let m = crate::pixel::measure(&cnt, sc);
+                let br = Rect::from_center_size(Pos2::new(cx - 24.0 - (m.x + 12.0) / 2.0, rect.center().y), Vec2::new(m.x + 12.0, m.y + 10.0));
+                ui.painter().rect_stroke(br, 0.0, Stroke::new(1.0, theme::alpha(fg, 170)), StrokeKind::Inside);
+                crate::pixel::paint(ui.painter(), br.center() - m / 2.0, &cnt, sc, fg);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     open = !open;
                 }
@@ -205,7 +204,7 @@ impl App {
                     for item_id in ids {
                         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
                         if resp.hovered() {
-                            ui.painter().rect_filled(r, CornerRadius::same(theme::R_SM), p.surface_hi);
+                            ui.painter().rect_filled(r, CornerRadius::ZERO, p.surface_hi);
                         }
                         let nm = name_of(item_id);
                         w::paint_avatar(ui.painter(), Rect::from_min_size(r.left_top() + Vec2::new(4.0, 4.0), Vec2::splat(24.0)), &nm, ItemKind::Login);
@@ -454,7 +453,7 @@ impl App {
                 (Icon::Sync, "Merging is per item, newest change wins. If both PCs edited the same item, the older edit is kept as a copy. Deletions sync too."),
             ] {
                 ui.horizontal_top(|ui| {
-                    icons::show(ui, icon, 16.0, pal().brass);
+                    icons::show(ui, icon, 16.0, pal().venom);
                     ui.add(egui::Label::new(theme::muted(t)).wrap());
                 });
             }
@@ -640,7 +639,7 @@ impl App {
                 if s.import.locked_file.is_some() {
                     w::divider(ui);
                     ui.horizontal(|ui| {
-                        icons::show(ui, Icon::Lock, 16.0, pal().brass);
+                        icons::show(ui, Icon::Lock, 16.0, pal().venom);
                         ui.label("This export is password-protected. Enter the export password you chose in Bitwarden.");
                     });
                     let mut show = false;
@@ -860,9 +859,9 @@ impl App {
                     w::icon_tile(ui, Icon::Check, 40.0, Tone::Ok);
                 } else {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-                    ui.painter().rect_filled(rect, CornerRadius::same(11), p.surface_hi);
+                    ui.painter().rect_filled(rect, CornerRadius::ZERO, p.surface_hi);
                     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(rect.center(), Vec2::splat(22.0))));
-                    w::spinner(&mut child, 22.0, p.brass, 250);
+                    w::spinner(&mut child, 22.0, p.venom, 250);
                 }
                 ui.add_space(theme::S4);
                 ui.vertical(|ui| {
@@ -887,7 +886,7 @@ impl App {
             let mut open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
             w::card(ui, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 24.0), Sense::click());
-                icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 9.0, rect.center().y), Vec2::splat(16.0)), Icon::Info, p.brass);
+                icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 9.0, rect.center().y), Vec2::splat(16.0)), Icon::Info, p.venom);
                 ui.painter().text(Pos2::new(rect.left() + 28.0, rect.center().y), Align2::LEFT_CENTER, "Why is an extension needed?", theme::font_semi(theme::FS_BODY), p.text);
                 icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.right() - 9.0, rect.center().y), Vec2::splat(14.0)), if open { Icon::ChevronUp } else { Icon::ChevronDown }, p.muted);
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -933,7 +932,7 @@ impl App {
                     theme::well().show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            icons::show(ui, Icon::Folder, 16.0, p.brass);
+                            icons::show(ui, Icon::Folder, 16.0, p.venom);
                             ui.add(egui::Label::new(theme::mono(dir.display().to_string()).size(12.0)).wrap().selectable(false));
                         });
                     });
@@ -990,8 +989,8 @@ impl App {
                 {
                     ui.horizontal_top(|ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
-                        ui.painter().circle_filled(rect.center(), 10.0, p.surface_hi);
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, (i + 1).to_string(), theme::font_semi(11.5), p.muted);
+                        ui.painter().rect(rect, 0.0, p.surface_hi, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, format!("{:02}", i + 1), theme::font_mono(11.0), p.muted);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
                             ui.label(theme::semi(*title));
@@ -1033,7 +1032,7 @@ impl App {
                         w::status_dot(ui, p.ok);
                         ui.label(RichText::new("Connected").color(p.ok));
                     } else if registered {
-                        w::spinner(ui, 16.0, p.brass, 250);
+                        w::spinner(ui, 16.0, p.venom, 250);
                         ui.label(theme::muted("Waiting for the browser... open any page in the browser."));
                     } else {
                         w::status_dot(ui, p.faint);
@@ -1062,7 +1061,7 @@ impl App {
                 });
             }
             ui.add_space(theme::S4);
-            w::inline_message(ui, Tone::Brass, "Magellan must be running (it can live in the tray) and unlocked for the browser to use it.");
+            w::inline_message(ui, Tone::Venom, "Magellan must be running (it can live in the tray) and unlocked for the browser to use it.");
         });
 
         // Advanced + disconnect
@@ -1171,6 +1170,11 @@ impl App {
                     theme_changed = true;
                 }
             });
+            w::divider(ui);
+            if w::pref_toggle(ui, "Reduce motion", "Turns off transitions and the animated pixel effects.", &mut self.cfg.reduce_motion) {
+                theme::set_reduce_motion(self.cfg.reduce_motion);
+                changed = true;
+            }
         });
         w::card_titled(ui, Some(Icon::Lock), "Privacy & locking", |ui| {
             ui.spacing_mut().item_spacing.y = theme::S8;
@@ -1397,7 +1401,7 @@ fn step_card(ui: &mut egui::Ui, n: usize, title: &str, desc: &str, state: StepSt
     let frame = egui::Frame::new()
         .fill(p.surface)
         .stroke(Stroke::new(1.0, if state == StepState::Current { theme::alpha(p.accent, 130) } else { p.border }))
-        .corner_radius(CornerRadius::same(theme::R_LG))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(theme::S16 as i8));
     frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -1409,16 +1413,15 @@ fn step_card(ui: &mut egui::Ui, n: usize, title: &str, desc: &str, state: StepSt
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
                     match state {
                         StepState::Done => {
-                            ui.painter().circle_filled(rect.center(), 15.0, p.ok_soft);
-                            ui.painter().circle_stroke(rect.center(), 14.5, Stroke::new(1.0, theme::alpha(p.ok, 140)));
+                            ui.painter().rect(rect, 0.0, p.ok_soft, Stroke::new(1.0, theme::alpha(p.ok, 160)), StrokeKind::Inside);
                             icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(16.0)), Icon::Check, p.ok);
                         }
                         StepState::Current => {
-                            ui.painter().circle_filled(rect.center(), 15.0, p.accent);
+                            theme::chamfer_rect(ui.painter(), rect, 6.0, p.accent, Stroke::NONE);
                             ui.painter().text(rect.center(), Align2::CENTER_CENTER, n.to_string(), theme::font_semi(14.0), p.on_accent);
                         }
                         StepState::Todo => {
-                            ui.painter().circle_stroke(rect.center(), 14.5, Stroke::new(1.0, p.border_strong));
+                            ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
                             ui.painter().text(rect.center(), Align2::CENTER_CENTER, n.to_string(), theme::font_semi(14.0), p.muted);
                         }
                     }
@@ -1447,19 +1450,19 @@ fn illustration(ui: &mut egui::Ui, which: usize, kind: BrowserKind, path: &str) 
     let h = 74.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width().min(420.0), h), Sense::hover());
     let pt = ui.painter_at(rect);
-    pt.rect(rect, CornerRadius::same(10), p.input, Stroke::new(1.0, p.border), StrokeKind::Inside);
+    pt.rect(rect, CornerRadius::ZERO, p.input, Stroke::new(1.0, p.border), StrokeKind::Inside);
     // window chrome: three dots + address bar
     for (i, c) in [p.danger, p.warn, p.ok].into_iter().enumerate() {
         pt.circle_filled(rect.left_top() + Vec2::new(14.0 + i as f32 * 12.0, 12.0), 3.0, theme::alpha(c, 170));
     }
     let bar = Rect::from_min_max(rect.left_top() + Vec2::new(54.0, 5.0), Pos2::new(rect.right() - 12.0, rect.top() + 19.0));
-    pt.rect_filled(bar, CornerRadius::same(7), p.surface_hi);
+    pt.rect_filled(bar, CornerRadius::ZERO, p.surface_hi);
     pt.text(bar.left_center() + Vec2::new(10.0, 0.0), Align2::LEFT_CENTER, if which == 2 { "Select folder".to_string() } else { kind.extensions_url() }, theme::font_mono(10.5), p.muted);
     let hi = |pt: &egui::Painter, r: Rect| {
-        pt.rect_stroke(r.expand(3.0), CornerRadius::same(9), Stroke::new(2.0, p.brass), StrokeKind::Outside);
+        pt.rect_stroke(r.expand(3.0), CornerRadius::ZERO, Stroke::new(2.0, p.venom), StrokeKind::Outside);
     };
     let mock_btn = |pt: &egui::Painter, r: Rect, label: &str, on: bool| {
-        pt.rect(r, CornerRadius::same(7), if on { p.accent_soft } else { p.surface_hi }, Stroke::new(1.0, if on { theme::alpha(p.accent, 160) } else { p.border }), StrokeKind::Inside);
+        pt.rect(r, CornerRadius::ZERO, if on { p.accent_soft } else { p.surface_hi }, Stroke::new(1.0, if on { theme::alpha(p.accent, 160) } else { p.border }), StrokeKind::Inside);
         pt.text(r.center(), Align2::CENTER_CENTER, label, theme::font_body(11.0), if on { p.accent } else { p.muted });
     };
     let body_top = rect.top() + 30.0;
@@ -1468,8 +1471,8 @@ fn illustration(ui: &mut egui::Ui, which: usize, kind: BrowserKind, path: &str) 
             pt.text(Pos2::new(rect.left() + 14.0, body_top + 18.0), Align2::LEFT_CENTER, "Extensions", theme::font_semi(13.0), p.text);
             pt.text(Pos2::new(rect.right() - 80.0, body_top + 18.0), Align2::RIGHT_CENTER, "Developer mode", theme::font_body(11.5), p.muted);
             let tg = Rect::from_center_size(Pos2::new(rect.right() - 50.0, body_top + 18.0), Vec2::new(32.0, 18.0));
-            pt.rect_filled(tg, CornerRadius::same(9), p.accent);
-            pt.circle_filled(tg.right_center() - Vec2::new(9.0, 0.0), 6.5, p.on_accent);
+            pt.rect_filled(tg, CornerRadius::ZERO, p.accent);
+            pt.rect_filled(Rect::from_center_size(tg.right_center() - Vec2::new(9.0, 0.0), Vec2::splat(11.0)), 0.0, p.on_accent);
             hi(&pt, tg);
         }
         1 => {
@@ -1481,8 +1484,8 @@ fn illustration(ui: &mut egui::Ui, which: usize, kind: BrowserKind, path: &str) 
         }
         2 => {
             let f = Rect::from_min_size(Pos2::new(rect.left() + 14.0, body_top + 8.0), Vec2::new(rect.width() - 128.0, 26.0));
-            pt.rect(f, CornerRadius::same(7), p.surface_hi, Stroke::new(1.0, p.border), StrokeKind::Inside);
-            icons::paint(&pt, Rect::from_center_size(f.left_center() + Vec2::new(14.0, 0.0), Vec2::splat(14.0)), Icon::Folder, p.brass);
+            pt.rect(f, CornerRadius::ZERO, p.surface_hi, Stroke::new(1.0, p.border), StrokeKind::Inside);
+            icons::paint(&pt, Rect::from_center_size(f.left_center() + Vec2::new(14.0, 0.0), Vec2::splat(14.0)), Icon::Folder, p.venom);
             let max_w = f.width() - 36.0;
             let mut shown = path.to_string();
             while shown.chars().count() > 8 && pt.layout_no_wrap(shown.clone(), theme::font_mono(10.5), p.text).size().x > max_w {
@@ -1497,11 +1500,11 @@ fn illustration(ui: &mut egui::Ui, which: usize, kind: BrowserKind, path: &str) 
             let tb = Pos2::new(rect.right() - 32.0, rect.top() + 12.0);
             icons::paint(&pt, Rect::from_center_size(tb + Vec2::new(-24.0, 0.0), Vec2::splat(12.0)), Icon::Puzzle, p.muted);
             let row = Rect::from_min_size(Pos2::new(rect.right() - 190.0, body_top + 6.0), Vec2::new(176.0, 30.0));
-            pt.rect(row, CornerRadius::same(7), p.surface, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
+            pt.rect(row, CornerRadius::ZERO, p.surface, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
             crate::logo::paint(&pt, Rect::from_center_size(row.left_center() + Vec2::new(16.0, 0.0), Vec2::splat(18.0)));
             pt.text(row.left_center() + Vec2::new(32.0, 0.0), Align2::LEFT_CENTER, "Magellan", theme::font_body(12.0), p.text);
             let pin = Rect::from_center_size(row.right_center() - Vec2::new(16.0, 0.0), Vec2::splat(18.0));
-            icons::paint(&pt, pin.shrink(2.0), Icon::Pin, p.brass);
+            icons::paint(&pt, pin.shrink(2.0), Icon::Pin, p.venom);
             hi(&pt, pin);
             pt.text(Pos2::new(rect.left() + 14.0, body_top + 20.0), Align2::LEFT_CENTER, "Click the puzzle icon, then pin", theme::font_body(11.5), p.muted);
         }

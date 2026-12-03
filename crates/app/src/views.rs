@@ -3,9 +3,10 @@
 use crate::app::*;
 use crate::icons::{self, Icon};
 use crate::logo;
+use crate::pixel;
 use crate::theme::{self, pal};
 use crate::widgets::{self as w, strength_bar, Btn, BtnKind, Tone};
-use eframe::egui::{self, text::LayoutJob, Align, Align2, Color32, CornerRadius, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextFormat, Vec2};
+use eframe::egui::{self, text::LayoutJob, Align, Align2, Color32, Layout, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextFormat, Vec2};
 use magellan_core::model::*;
 use zeroize::Zeroizing;
 
@@ -27,36 +28,51 @@ pub fn fmt_ts(ms: u64) -> String {
     format!("{y:04}-{m:02}-{d:02} {:02}:{:02} UTC", rem / 3600, (rem % 3600) / 60)
 }
 
-/// Navigation row: icon, label, optional count and status dot.
+/// Navigation row: icon, label, optional count (pixel digits) and status LED. Hover slides a
+/// cursor caret in; selection wipes a solid ink block across the row (inverted text).
 fn nav_item(ui: &mut egui::Ui, icon: Icon, text: &str, count: Option<usize>, selected: bool, dot: Option<Color32>) -> egui::Response {
     let p = pal();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), Sense::click());
     if ui.is_rect_visible(rect) {
-        let hov = resp.hovered();
-        if selected {
-            ui.painter().rect_filled(rect, CornerRadius::same(theme::R_MD), p.accent_soft);
-            let bar = Rect::from_min_size(Pos2::new(rect.left(), rect.center().y - 9.0), Vec2::new(3.0, 18.0));
-            ui.painter().rect_filled(bar, CornerRadius::same(2), p.accent);
-        } else if hov {
-            ui.painter().rect_filled(rect, CornerRadius::same(theme::R_MD), theme::alpha(p.text, if p.dark { 10 } else { 14 }));
+        let ctx = ui.ctx();
+        let hov = theme::anim(ctx, resp.id.with("hov"), resp.hovered() && !selected, 0.14);
+        let sel = theme::anim(ctx, resp.id.with("sel"), selected, 0.22);
+        if hov > 0.0 {
+            ui.painter().rect_filled(rect, 0.0, theme::alpha(p.surface_hi, (255.0 * hov) as u8));
         }
-        let (ic, tc) = if selected {
-            (p.accent, p.text)
-        } else if hov {
-            (p.text, p.text)
-        } else {
-            (p.muted, theme::mix(p.muted, p.text, 0.55))
-        };
-        icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 22.0, rect.center().y), Vec2::splat(17.0)), icon, ic);
-        ui.painter().text(Pos2::new(rect.left() + 40.0, rect.center().y), Align2::LEFT_CENTER, text, if selected { theme::font_semi(theme::FS_BODY) } else { theme::font_body(theme::FS_BODY) }, tc);
+        if sel > 0.0 {
+            let wipe = Rect::from_min_size(rect.min, Vec2::new(rect.width() * theme::ease_out_cubic(sel), rect.height()));
+            theme::chamfer_rect(ui.painter(), wipe, 6.0, p.accent, Stroke::NONE);
+        }
+        // caret column: ">" while hovered, a solid pixel block when selected
+        let caret_x = rect.left() + 8.0;
+        if hov > 0.0 {
+            let g = ui.painter().layout_job(theme::micro_job(">", 11.0, theme::alpha(p.text, (255.0 * hov) as u8)));
+            ui.painter().galley(Pos2::new(caret_x - 3.0 + 2.0 * hov, rect.center().y - g.size().y / 2.0), g, p.text);
+        }
+        let shift = 6.0 * hov.max(sel);
+        let ic = theme::mix(theme::mix(p.muted, p.text, hov), p.on_accent, sel);
+        let tc = theme::mix(theme::mix(theme::mix(p.muted, p.text, 0.6), p.text, hov), p.on_accent, sel);
+        icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 20.0 + shift, rect.center().y), Vec2::splat(16.0)), icon, ic);
+        ui.painter().text(
+            Pos2::new(rect.left() + 38.0 + shift, rect.center().y),
+            Align2::LEFT_CENTER,
+            text,
+            if selected { theme::font_semi(theme::FS_BODY) } else { theme::font_body(theme::FS_BODY) },
+            tc,
+        );
         if let Some(c) = count {
-            ui.painter().text(Pos2::new(rect.right() - 12.0, rect.center().y), Align2::RIGHT_CENTER, c.to_string(), theme::font_body(12.0), if selected { p.accent } else { p.faint });
+            let s = format!("{c:02}");
+            let scale = pixel::crisp(ui.ctx().pixels_per_point(), 1.2);
+            let m = pixel::measure(&s, scale);
+            let col = theme::mix(p.faint, p.on_accent, sel);
+            pixel::paint(ui.painter(), Pos2::new(rect.right() - 10.0 - m.x, rect.center().y - m.y / 2.0), &s, scale, col);
         }
         if let Some(c) = dot {
-            ui.painter().circle_filled(Pos2::new(rect.right() - 14.0, rect.center().y), 4.0, c);
+            w::led(ui.painter(), Pos2::new(rect.right() - 12.0, rect.center().y), c);
         }
         if resp.has_focus() {
-            ui.painter().rect_stroke(rect, CornerRadius::same(theme::R_MD), Stroke::new(2.0, theme::alpha(p.accent, 200)), StrokeKind::Inside);
+            theme::brackets(ui.painter(), rect.expand(1.0), 5.0, Stroke::new(1.5, p.text));
         }
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -65,11 +81,12 @@ fn nav_item(ui: &mut egui::Ui, icon: Icon, text: &str, count: Option<usize>, sel
 fn menu_item(ui: &mut egui::Ui, icon: Icon, text: &str) -> egui::Response {
     let p = pal();
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width().max(160.0), 32.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM), p.surface_hi);
+    let hov = theme::anim(ui.ctx(), resp.id.with("hov"), resp.hovered(), 0.12);
+    if hov > 0.0 {
+        ui.painter().rect_filled(Rect::from_min_size(rect.min, Vec2::new(rect.width() * theme::ease_out_cubic(hov), rect.height())), 0.0, p.accent);
     }
-    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 18.0, rect.center().y), Vec2::splat(16.0)), icon, if resp.hovered() { p.accent } else { p.muted });
-    ui.painter().text(Pos2::new(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, text, theme::font_body(theme::FS_BODY), p.text);
+    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.left() + 18.0 + 2.0 * hov, rect.center().y), Vec2::splat(16.0)), icon, theme::mix(p.muted, p.on_accent, hov));
+    ui.painter().text(Pos2::new(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, text, theme::font_body(theme::FS_BODY), theme::mix(p.text, p.on_accent, hov));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -106,7 +123,7 @@ impl Rows {
     fn begin(&mut self, ui: &mut egui::Ui) {
         if self.0 > 0 {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-            ui.painter().rect_filled(rect, 0.0, pal().border);
+            w::hairline(ui.painter(), rect);
         }
         self.0 += 1;
         ui.add_space(theme::S12 - 2.0);
@@ -119,13 +136,54 @@ impl Rows {
 /// A card whose rows manage their own padding.
 fn rows_card(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui, &mut Rows)) {
     let p = pal();
-    egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.border)).corner_radius(CornerRadius::same(theme::R_LG)).inner_margin(Margin::symmetric(16, 0)).show(ui, |ui| {
+    let r = egui::Frame::new().fill(p.surface).stroke(Stroke::new(1.0, p.border)).inner_margin(Margin::symmetric(16, 0)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut rows = Rows::default();
         f(ui, &mut rows);
     });
+    w::panel_marks(ui.painter(), r.response.rect);
     ui.add_space(theme::S12);
+}
+
+/// Stable string for a nav target (page-transition keys).
+fn nav_key(n: &Nav) -> String {
+    match n {
+        Nav::All => "all".into(),
+        Nav::Favorites => "fav".into(),
+        Nav::Kind(k) => format!("kind-{}", k.label()),
+        Nav::Folder(f) => format!("folder-{f}"),
+        Nav::Trash => "trash".into(),
+        Nav::Generator => "gen".into(),
+        Nav::Health => "health".into(),
+        Nav::Sync => "sync".into(),
+        Nav::ImportExport => "io".into(),
+        Nav::Browser => "browser".into(),
+        Nav::Settings => "settings".into(),
+    }
+}
+
+/// Faint dot-matrix behind a panel's content (the HUD grid).
+fn hud_grid(ui: &egui::Ui) {
+    let p = pal();
+    theme::dot_grid(ui.painter(), ui.clip_rect(), 24.0, theme::alpha(p.border_strong, if p.dark { 60 } else { 100 }));
+}
+
+/// The navigation rail's right edge: a hairline with tick marks every 24 px and a block that
+/// steps down it slowly (a scan marker).
+fn rail_edge(ui: &egui::Ui) {
+    let p = pal();
+    let r = ui.clip_rect();
+    let x = r.right() - 1.0;
+    ui.painter().rect_filled(Rect::from_min_size(Pos2::new(x, r.top()), Vec2::new(1.0, r.height())), 0.0, p.border);
+    let mut y = r.top() + 24.0;
+    while y < r.bottom() {
+        ui.painter().rect_filled(Rect::from_min_size(Pos2::new(x - 4.0, y), Vec2::new(4.0, 1.0)), 0.0, p.border_strong);
+        y += 24.0;
+    }
+    let steps = ((r.height() / 24.0).floor() as u64).max(1);
+    let k = theme::pixel_frame(ui.ctx(), 2.0) % steps;
+    ui.painter().rect_filled(Rect::from_min_size(Pos2::new(x - 1.0, r.top() + 24.0 * k as f32), Vec2::new(3.0, 24.0)), 0.0, p.text);
 }
 
 fn password_job(pw: &str) -> LayoutJob {
@@ -133,11 +191,11 @@ fn password_job(pw: &str) -> LayoutJob {
     let mut job = LayoutJob::default();
     for ch in pw.chars() {
         let color = if ch.is_ascii_digit() {
-            p.accent
+            p.venom
         } else if ch.is_alphabetic() {
             p.text
         } else {
-            p.brass
+            p.muted
         };
         job.append(&ch.to_string(), 0.0, TextFormat { font_id: theme::font_mono(14.5), color, ..Default::default() });
     }
@@ -171,7 +229,8 @@ fn kv(ui: &mut egui::Ui, rows: &mut Rows, label: &str, value: &str, style: Val, 
                 } else if hidden {
                     let (rect, _) = ui.allocate_exact_size(Vec2::new(12.0 * 10.0, 20.0), Sense::hover());
                     for i in 0..12 {
-                        ui.painter().circle_filled(Pos2::new(rect.left() + 5.0 + i as f32 * 10.0, rect.center().y + 1.0), 3.0, pal().muted);
+                        let c = Pos2::new(rect.left() + 5.0 + i as f32 * 10.0, rect.center().y + 1.0);
+                        ui.painter().rect_filled(Rect::from_center_size(c, Vec2::splat(5.0)), 1.0, theme::mix(pal().muted, pal().accent, (i as f32 / 11.0) * 0.6));
                     }
                 } else if style == Val::Secret {
                     ui.add(egui::Label::new(password_job(value)).selectable(false).wrap());
@@ -205,12 +264,34 @@ impl App {
         self.extension_update_banner(root);
         let narrow = root.ctx().content_rect().width() < 1000.0;
         let (nav_w, list_w, pad) = if narrow { (208.0, 272.0, 20) } else { (236.0, 336.0, 28) };
-        egui::Panel::left("nav").exact_size(nav_w).frame(egui::Frame::new().fill(p.panel).inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 12 })).show(root, |ui| self.nav_ui(ui));
+        egui::Panel::left("nav").exact_size(nav_w).show_separator_line(false).frame(egui::Frame::new().fill(p.panel).inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 12 })).show(
+            root,
+            |ui| {
+                rail_edge(ui);
+                self.nav_ui(ui)
+            },
+        );
         let item_view = self.session.as_ref().map(|s| s.nav.is_item_view()).unwrap_or(false);
         if item_view {
-            egui::Panel::left("list").exact_size(list_w).frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 8 })).show(root, |ui| self.list_ui(ui));
+            egui::Panel::left("list").exact_size(list_w).show_separator_line(false).frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: 12, right: 12, top: 16, bottom: 8 })).show(
+                root,
+                |ui| {
+                    hud_grid(ui);
+                    let edge = ui.clip_rect();
+                    ui.painter().rect_filled(Rect::from_min_size(Pos2::new(edge.right() - 1.0, edge.top()), Vec2::new(1.0, edge.height())), 0.0, p.border);
+                    self.list_ui(ui)
+                },
+            );
         }
+        // Page key: a change of page, item or editor replays the entrance transition.
+        let page_key = self.session.as_ref().map(|s| egui::Id::unique(("page", format!("{:?}", nav_key(&s.nav)), s.selected.clone(), s.edit.as_ref().map(|e| e.is_new))));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg).inner_margin(Margin { left: pad, right: pad, top: 20, bottom: 16 })).show(root, |ui| {
+            hud_grid(ui);
+            if let Some(key) = page_key {
+                let t = theme::ease_out_cubic(theme::appear(ui.ctx(), key, 0.28));
+                ui.multiply_opacity(0.15 + 0.85 * t);
+                ui.add_space((1.0 - t) * 12.0);
+            }
             if item_view {
                 self.detail_ui(ui);
             } else {
@@ -282,7 +363,7 @@ impl App {
         egui::Panel::top("browser_prompt").frame(egui::Frame::new().fill(pal().bg).inner_margin(Margin { left: 16, right: 16, top: 10, bottom: 2 })).show_separator_line(false).show(root, |ui| {
             w::banner(
                 ui,
-                Tone::Brass,
+                Tone::Venom,
                 Icon::Globe,
                 |ui| {
                     ui.label(theme::semi("Fill logins in your browser"));
@@ -368,10 +449,10 @@ impl App {
     fn nav_ui(&mut self, ui: &mut egui::Ui) {
         let mut act: Option<NavAct> = None;
         let sync_on = self.cfg.sync_path.is_some();
-        let browser_state = if self.cfg.browser_connected { None } else { Some(pal().brass) };
+        let browser_state = if self.cfg.browser_connected { None } else { Some(pal().venom) };
         let Some(s) = self.session.as_mut() else { return };
         let p = pal();
-        logo::lockup(ui, 30.0, 14.5);
+        logo::lockup(ui, 32.0, 2.0);
         ui.add_space(theme::S12);
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
@@ -593,35 +674,48 @@ impl App {
         }
         let selected = s.selected.clone();
         let rows = &s.rows;
+        // rows cascade in whenever the list changes (page, folder or search)
+        let list_t = theme::appear(ui.ctx(), egui::Id::unique(("list-appear", nav_key(&s.nav), s.search.clone())), 0.6);
         ui.spacing_mut().item_spacing.y = 2.0;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, 56.0, rows.len(), |ui, range| {
+            let first = range.start;
             for i in range {
                 let r = &rows[i];
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 56.0), Sense::click());
-                let sel = selected.as_deref() == Some(r.id.as_str());
-                if sel {
-                    ui.painter().rect(rect, CornerRadius::same(theme::R_MD + 2), p.surface, Stroke::new(1.0, p.border), StrokeKind::Inside);
-                    ui.painter().rect_filled(Rect::from_min_size(Pos2::new(rect.left(), rect.center().y - 11.0), Vec2::new(3.0, 22.0)), CornerRadius::same(2), p.accent);
-                } else if resp.hovered() {
-                    ui.painter().rect_filled(rect, CornerRadius::same(theme::R_MD + 2), theme::alpha(p.text, if p.dark { 9 } else { 14 }));
+                let sel_now = selected.as_deref() == Some(r.id.as_str());
+                let ctx = ui.ctx().clone();
+                let hov = theme::anim(&ctx, resp.id.with("hov"), resp.hovered() && !sel_now, 0.14);
+                let sel = theme::anim(&ctx, resp.id.with("sel"), sel_now, 0.2);
+                let k = (i - first) as f32;
+                let e = theme::ease_out_cubic(((list_t * 0.6 - k * 0.035) / 0.24).clamp(0.0, 1.0));
+                let mut painter = ui.painter().clone();
+                painter.set_opacity(e);
+                let rect = rect.translate(Vec2::new((1.0 - e) * 14.0, 0.0));
+                if hov > 0.0 {
+                    painter.rect_filled(rect, 0.0, theme::alpha(p.surface_hi, (255.0 * hov) as u8));
                 }
-                let av = Rect::from_min_size(rect.left_top() + Vec2::new(12.0, 9.0), Vec2::splat(38.0));
-                w::paint_avatar(ui.painter(), av, &r.name, r.kind);
+                if sel > 0.0 {
+                    painter.rect(rect, 0.0, theme::alpha(p.surface, (255.0 * sel) as u8), Stroke::new(1.0, theme::alpha(p.border_strong, (255.0 * sel) as u8)), StrokeKind::Inside);
+                    theme::brackets(&painter, rect, 6.0 * sel, Stroke::new(1.5, theme::alpha(p.text, (255.0 * sel) as u8)));
+                    painter.rect_filled(Rect::from_center_size(Pos2::new(rect.left() + 2.0, rect.center().y), Vec2::new(3.0, 22.0 * sel)), 0.0, p.venom);
+                }
+                let av = Rect::from_min_size(rect.left_top() + Vec2::new(12.0 + 2.0 * hov, 9.0), Vec2::splat(38.0));
+                w::paint_avatar(&painter, av, &r.name, r.kind);
                 let tx = av.right() + 12.0;
                 let mut right = rect.right() - 14.0;
                 if r.favorite {
-                    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(right - 6.0, rect.center().y), Vec2::splat(14.0)), Icon::StarFill, p.brass);
+                    icons::paint(&painter, Rect::from_center_size(Pos2::new(right - 6.0, rect.center().y), Vec2::splat(14.0)), Icon::StarFill, p.venom);
                     right -= 22.0;
                 }
                 if r.has_passkey {
-                    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(right - 7.0, rect.center().y), Vec2::splat(15.0)), Icon::Passkey, p.faint);
+                    icons::paint(&painter, Rect::from_center_size(Pos2::new(right - 7.0, rect.center().y), Vec2::splat(15.0)), Icon::Passkey, p.faint);
                     right -= 24.0;
                 }
-                let clip = ui.painter().with_clip_rect(Rect::from_min_max(Pos2::new(tx, rect.top()), Pos2::new(right, rect.bottom())));
+                let clip = painter.with_clip_rect(Rect::from_min_max(Pos2::new(tx, rect.top()), Pos2::new(right, rect.bottom())).intersect(ui.clip_rect()));
                 clip.text(Pos2::new(tx, rect.center().y - 9.0), Align2::LEFT_CENTER, &r.name, theme::font_semi(theme::FS_BODY), p.text);
-                clip.text(Pos2::new(tx, rect.center().y + 10.0), Align2::LEFT_CENTER, &r.sub, theme::font_body(12.0), p.muted);
+                clip.text(Pos2::new(tx, rect.center().y + 10.0), Align2::LEFT_CENTER, &r.sub, theme::font_body(12.0), theme::mix(p.muted, p.text, hov * 0.4));
                 if resp.has_focus() {
-                    ui.painter().rect_stroke(rect, CornerRadius::same(theme::R_MD + 2), Stroke::new(2.0, theme::alpha(p.accent, 200)), StrokeKind::Inside);
+                    theme::brackets(&painter, rect.expand(1.0), 5.0, Stroke::new(1.5, p.text));
                 }
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     clicked = Some(r.id.clone());
@@ -722,7 +816,7 @@ impl App {
                             ui,
                             if fav { Icon::StarFill } else { Icon::Star },
                             if fav { "Remove from favorites" } else { "Add to favorites" },
-                            if fav { Some(p.brass) } else { None },
+                            if fav { Some(p.venom) } else { None },
                             34.0,
                         )
                         .clicked()
@@ -741,7 +835,7 @@ impl App {
             if locked {
                 w::card(ui, |ui| {
                     ui.horizontal(|ui| {
-                        w::icon_tile(ui, Icon::Lock, 36.0, Tone::Brass);
+                        w::icon_tile(ui, Icon::Lock, 36.0, Tone::Venom);
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.label(theme::semi("Protected item"));
@@ -796,7 +890,8 @@ impl App {
                                             ui.vertical(|ui| {
                                                 ui.spacing_mut().item_spacing.y = 0.0;
                                                 ui.label(theme::caption("Authenticator code"));
-                                                ui.label(RichText::new(shown).family(egui::FontFamily::Monospace).size(24.0).color(col));
+                                                ui.add_space(5.0);
+                                                w::lcd(ui, &shown, 3.0, col);
                                             });
                                         });
                                     },
@@ -914,7 +1009,7 @@ impl App {
                                 ui,
                                 |ui| {
                                     ui.horizontal(|ui| {
-                                        w::icon_tile(ui, Icon::Passkey, 36.0, Tone::Brass);
+                                        w::icon_tile(ui, Icon::Passkey, 36.0, Tone::Venom);
                                         ui.add_space(theme::S4);
                                         ui.vertical(|ui| {
                                             ui.spacing_mut().item_spacing.y = 1.0;
@@ -1411,7 +1506,7 @@ impl App {
         let mut run: Option<ConfirmAction> = None;
         match &mut modal {
             Modal::Confirm { purpose, pw, err } => {
-                w::modal(ctx, "m-confirm", Icon::Lock, Tone::Brass, "Confirm master password", 380.0, |ui| {
+                w::modal(ctx, "m-confirm", Icon::Lock, Tone::Venom, "Confirm master password", 380.0, |ui| {
                     ui.label(theme::muted("For your protection, enter your master password to continue."));
                     ui.add_space(theme::S8);
                     let mut show = false;
@@ -1433,10 +1528,10 @@ impl App {
                 });
             }
             Modal::ShowKey(key) => {
-                w::modal(ctx, "m-key", Icon::Key, Tone::Brass, "Your Secret Key", 480.0, |ui| {
+                w::modal(ctx, "m-key", Icon::Key, Tone::Venom, "Your Secret Key", 480.0, |ui| {
                     theme::well().show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(egui::Label::new(RichText::new(key.as_str()).family(egui::FontFamily::Monospace).size(15.0).color(pal().brass)).wrap());
+                        ui.add(egui::Label::new(RichText::new(key.as_str()).family(egui::FontFamily::Monospace).size(15.0).color(pal().venom)).wrap());
                     });
                     ui.add_space(theme::S8);
                     ui.label(theme::muted("Anyone with this key AND your master password can open your vault."));

@@ -1,80 +1,105 @@
-//! The Magellan mark: a compass-rose star (two-tone faceted, brass) with a lock-dial pivot at its
-//! heart, inside a deep ink-teal tile. The same geometry is used by the vector painter (in-app
-//! hero/nav) and by a tiny software rasteriser (window icon, tray icon, .ico generation).
+//! The Magellan mark: a 16x16 pixel-art crest. A vault dial with a keyhole, crowned by two small
+//! horns (a nod to the warden the app is named after), white on a black tile, with the keyhole
+//! as the one green pixel group. The same bitmap is drawn as crisp squares (nav, icons), as a
+//! dot-matrix display (hero), and by a tiny rasteriser (window, tray and extension icons).
 
+use crate::pixel;
 use crate::theme;
-use eframe::egui::{self, Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
 
-// Unit space: tile spans [-1, 1] on both axes.
-const TILE_R: f32 = 0.44;
-const RING_R: f32 = 0.70;
-const ARM_LONG: f32 = 0.80;
-const ARM_SHORT: f32 = 0.58;
-const INNER: f32 = 0.135;
-const PIVOT_R: f32 = 0.105;
+/// `h` horn, `#` dial, `k` keyhole.
+const BITMAP: [&str; 16] = [
+    ".h............h.",
+    ".hh..........hh.",
+    "..hh........hh..",
+    "..hhh......hhh..",
+    "...##########...",
+    "...##......##...",
+    "..##........##..",
+    "..#..........#..",
+    ".##....kk....##.",
+    ".#....kkkk....#.",
+    ".#....kkkk....#.",
+    ".##....kk....##.",
+    "..#....kk....#..",
+    "..##...kk...##..",
+    "...##......##...",
+    ".....######.....",
+];
+const N: usize = 16;
+/// Tile size in bitmap cells (two cells of margin round the art).
+const TILE_CELLS: f32 = 20.0;
 
-const TILE: [u8; 3] = [0x0f, 0x2b, 0x31];
-const TILE_HI: [u8; 3] = [0x15, 0x3d, 0x44];
-const LIGHT: [u8; 3] = [0xf4, 0xd2, 0x8c];
-const DARK: [u8; 3] = [0xc0, 0x8e, 0x3c];
+const TILE: [u8; 3] = [0x05, 0x05, 0x05];
+const RIM: [u8; 3] = [0x4a, 0x4a, 0x4a];
+const HORN: [u8; 3] = [0xff, 0xff, 0xff];
+const DIAL: [u8; 3] = [0xc4, 0xc4, 0xc4];
+const KEY: [u8; 3] = [0x4d, 0xff, 0x88];
 
 fn c32(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
 
-/// The eight facets: (apex, inner vertex, shade). Each arm has a light and a dark half.
-fn facets() -> [([f32; 2], [f32; 2], bool); 8] {
-    let (l, s, i) = (ARM_LONG, ARM_SHORT, INNER);
-    [
-        ([0.0, -l], [-i, -i], true),
-        ([0.0, -l], [i, -i], false),
-        ([s, 0.0], [i, -i], true),
-        ([s, 0.0], [i, i], false),
-        ([0.0, l], [i, i], true),
-        ([0.0, l], [-i, i], false),
-        ([-s, 0.0], [-i, i], true),
-        ([-s, 0.0], [-i, -i], false),
-    ]
+fn cell(x: usize, y: usize) -> Option<[u8; 3]> {
+    match BITMAP[y].as_bytes()[x] {
+        b'h' => Some(HORN),
+        b'#' => Some(DIAL),
+        b'k' => Some(KEY),
+        _ => None,
+    }
 }
 
-/// Paint the mark into `rect` (square). `detail` adds the ring and pivot on larger sizes.
+/// Crisp pixel-art mark inside a black tile.
 pub fn paint(painter: &Painter, rect: Rect) {
     let size = rect.width().min(rect.height());
-    let c = rect.center();
-    let h = size / 2.0;
-    let at = |x: f32, y: f32| c + Vec2::new(x, y) * h;
-    painter.rect_filled(Rect::from_center_size(c, Vec2::splat(size)), TILE_R * h, c32(TILE));
-    // soft top-left sheen
-    if size >= 40.0 {
-        let sheen = Rect::from_min_max(at(-1.0, -1.0), at(0.15, 0.15));
-        painter.rect_filled(
-            sheen.shrink(0.0),
-            egui::CornerRadius { nw: (TILE_R * h) as u8, ne: 0, sw: 0, se: (0.5 * h) as u8 },
-            Color32::from_rgba_unmultiplied(TILE_HI[0], TILE_HI[1], TILE_HI[2], 90),
-        );
-    }
-    painter.rect_stroke(
-        Rect::from_center_size(c, Vec2::splat(size)).shrink((0.02 * h).max(0.5)),
-        TILE_R * h,
-        Stroke::new((0.035 * h).max(1.0), Color32::from_rgba_unmultiplied(LIGHT[0], LIGHT[1], LIGHT[2], 70)),
-        StrokeKind::Inside,
-    );
-    if size >= 44.0 {
-        painter.circle_stroke(c, RING_R * h, Stroke::new((0.04 * h).max(1.0), Color32::from_rgba_unmultiplied(LIGHT[0], LIGHT[1], LIGHT[2], 95)));
-    }
-    if size >= 60.0 {
-        for k in 0..4 {
-            let a = std::f32::consts::FRAC_PI_4 + k as f32 * std::f32::consts::FRAC_PI_2;
-            painter.circle_filled(at(RING_R * a.cos(), RING_R * a.sin()), 0.035 * h, c32(LIGHT));
+    let tile = Rect::from_center_size(rect.center(), Vec2::splat(size));
+    painter.rect_filled(tile, (size * 0.08) as u8, c32(TILE));
+    painter.rect_stroke(tile, (size * 0.08) as u8, Stroke::new(1.0, c32(RIM)), StrokeKind::Inside);
+    let ppp = painter.pixels_per_point();
+    let px = ((size / TILE_CELLS) * ppp).floor().max(1.0) / ppp;
+    let art = px * N as f32;
+    let o = Pos2::new(((tile.center().x - art / 2.0) * ppp).round() / ppp, ((tile.center().y - art / 2.0) * ppp).round() / ppp);
+    for y in 0..N {
+        for x in 0..N {
+            if let Some(c) = cell(x, y) {
+                painter.rect_filled(Rect::from_min_size(o + Vec2::new(x as f32 * px, y as f32 * px), Vec2::splat(px)), 0.0, c32(c));
+            }
         }
     }
-    for (apex, inner, light) in facets() {
-        let tri = vec![c, at(apex[0], apex[1]), at(inner[0], inner[1])];
-        painter.add(Shape::convex_polygon(tri, c32(if light { LIGHT } else { DARK }), Stroke::NONE));
-    }
-    if size >= 30.0 {
-        painter.circle_filled(c, PIVOT_R * h, c32(TILE));
-        painter.circle_filled(c, PIVOT_R * 0.46 * h, c32(LIGHT));
+}
+
+/// Dot-matrix rendering for large sizes: a 20x20 LED panel with the crest lit, unlit LEDs
+/// faintly visible, a scan line that sweeps down (stepped) and the keyhole pulsing green.
+pub fn paint_matrix(painter: &Painter, rect: Rect, frame: u64) {
+    let size = rect.width().min(rect.height());
+    let pitch = size / TILE_CELLS;
+    let origin = rect.center() - Vec2::splat(size / 2.0) + Vec2::splat(pitch / 2.0);
+    let scan = (frame % 40) as i32 - 10; // row of the scan line (off-panel part of the time)
+    let pulse = 0.6 + 0.4 * ((frame % 24) as f32 / 24.0 * std::f32::consts::TAU).sin();
+    let r = pitch * 0.34;
+    for gy in 0..TILE_CELLS as i32 {
+        for gx in 0..TILE_CELLS as i32 {
+            let c = origin + Vec2::new(gx as f32, gy as f32) * pitch;
+            let (bx, by) = (gx - 2, gy - 2);
+            let lit = if (0..N as i32).contains(&bx) && (0..N as i32).contains(&by) { cell(bx as usize, by as usize) } else { None };
+            let near_scan = (gy - scan).abs() <= 0;
+            match lit {
+                Some(col) => {
+                    let mut color = c32(col);
+                    if col == KEY {
+                        theme::glow(painter, Rect::from_center_size(c, Vec2::splat(pitch)), 2.0, theme::alpha(color, (110.0 * pulse) as u8), pitch * 1.6);
+                        color = theme::mix(theme::mix(color, Color32::BLACK, 0.35), color, pulse);
+                    }
+                    if near_scan {
+                        theme::glow(painter, Rect::from_center_size(c, Vec2::splat(pitch * 0.8)), 2.0, Color32::from_white_alpha(90), pitch);
+                    }
+                    painter.circle_filled(c, r * if near_scan { 1.2 } else { 1.0 }, color);
+                }
+                None => {
+                    painter.circle_filled(c, r * 0.8, Color32::from_white_alpha(if near_scan { 46 } else { 16 }));
+                }
+            }
+        }
     }
 }
 
@@ -87,138 +112,65 @@ pub fn show(ui: &mut egui::Ui, size: f32) -> egui::Response {
     resp
 }
 
-/// Spaced upper-case wordmark, drawn glyph by glyph. Returns the width used.
-pub fn wordmark(painter: &Painter, left_center: Pos2, size: f32, color: Color32) -> f32 {
-    let font = theme::font_semi(size);
-    let tracking = size * 0.22;
-    let mut x = left_center.x;
-    for ch in "MAGELLAN".chars() {
-        let g = painter.layout_no_wrap(ch.to_string(), font.clone(), color);
-        painter.galley(Pos2::new(x, left_center.y - g.size().y / 2.0), g.clone(), color);
-        x += g.size().x + tracking;
-    }
-    x - tracking - left_center.x
+/// Blocky pixel wordmark. Returns the width used.
+pub fn wordmark(painter: &Painter, left_center: Pos2, scale: f32, color: Color32) -> f32 {
+    let scale = pixel::snap_scale(painter, scale);
+    let m = pixel::measure("MAGELLAN", scale);
+    pixel::paint(painter, Pos2::new(left_center.x, left_center.y - m.y / 2.0), "MAGELLAN", scale, color);
+    m.x
 }
 
-pub fn wordmark_width(painter: &Painter, size: f32) -> f32 {
-    let font = theme::font_semi(size);
-    let tracking = size * 0.22;
-    let w: f32 = "MAGELLAN".chars().map(|ch| painter.layout_no_wrap(ch.to_string(), font.clone(), Color32::WHITE).size().x).sum();
-    w + tracking * 7.0
-}
-
-/// Nav-header lockup: mark + wordmark, left-aligned.
-pub fn lockup(ui: &mut egui::Ui, mark: f32, text: f32) {
+/// Nav-header lockup: mark, blocky wordmark and a barcode underline.
+pub fn lockup(ui: &mut egui::Ui, mark: f32, scale: f32) {
     let w = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(w, mark), egui::Sense::hover());
     if ui.is_rect_visible(rect) {
+        let p = theme::pal();
         let m = Rect::from_min_size(rect.min, Vec2::splat(mark));
         paint(ui.painter(), m);
-        wordmark(ui.painter(), Pos2::new(m.right() + 10.0, rect.center().y), text, theme::pal().text);
+        let x = m.right() + 10.0;
+        let ww = wordmark(ui.painter(), Pos2::new(x, rect.top() + mark * 0.36), scale, p.text);
+        theme::barcode(ui.painter(), Rect::from_min_size(Pos2::new(x, rect.top() + mark * 0.68), Vec2::new(ww, 4.0)), 0x0a6e11a, p.faint);
     }
-}
-
-/// Centered hero: large mark, wordmark and tagline.
-pub fn hero(ui: &mut egui::Ui, mark: f32) {
-    ui.vertical_centered(|ui| {
-        show(ui, mark);
-        ui.add_space(theme::S12);
-        let size = 20.0;
-        let w = wordmark_width(ui.painter(), size);
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, size + 6.0), egui::Sense::hover());
-        wordmark(ui.painter(), Pos2::new(rect.left(), rect.center().y), size, theme::pal().text);
-        ui.add_space(2.0);
-        ui.label(theme::caption("Quantum-safe, local-first password vault"));
-    });
 }
 
 // ---------------------------------------------------------------------------------------------
-// Software rasteriser (window icon, tray icon, .ico source)
+// Software rasteriser (window icon, tray icon, .ico and extension icon source)
 // ---------------------------------------------------------------------------------------------
 
-fn tri_contains(p: [f32; 2], a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> bool {
-    let s = |p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]| (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1]);
-    let (d1, d2, d3) = (s(p, a, b), s(p, b, c), s(p, c, a));
-    let neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
-    let pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
-    !(neg && pos)
-}
-
-fn blend(dst: &mut [f32; 4], src: [u8; 3], a: f32) {
-    // dst is straight-alpha RGBA in 0..1 accumulated as premultiplied
-    let inv = 1.0 - a;
-    for i in 0..3 {
-        dst[i] = src[i] as f32 / 255.0 * a + dst[i] * inv;
-    }
-    dst[3] = a + dst[3] * inv;
-}
-
-/// Colour of the mark at a unit-space point (premultiplied RGBA).
-fn sample(x: f32, y: f32, detail: bool) -> [f32; 4] {
-    let mut out = [0.0f32; 4];
-    // rounded-square SDF
-    let (qx, qy) = (x.abs() - (1.0 - TILE_R), y.abs() - (1.0 - TILE_R));
-    let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - TILE_R;
-    if d > 0.0 {
-        return out;
-    }
-    blend(&mut out, TILE, 1.0);
-    if x + y < -0.2 {
-        blend(&mut out, TILE_HI, 0.35);
-    }
-    if d > -0.035 {
-        blend(&mut out, LIGHT, 0.27);
-    }
-    let r = (x * x + y * y).sqrt();
-    if detail && (r - RING_R).abs() < 0.02 {
-        blend(&mut out, LIGHT, 0.37);
-    }
-    for (apex, inner, light) in facets() {
-        if tri_contains([x, y], [0.0, 0.0], apex, inner) {
-            blend(&mut out, if light { LIGHT } else { DARK }, 1.0);
-        }
-    }
-    if detail {
-        if r < PIVOT_R {
-            blend(&mut out, TILE, 1.0);
-        }
-        if r < PIVOT_R * 0.46 {
-            blend(&mut out, LIGHT, 1.0);
-        }
-    }
-    out
-}
-
-/// Straight (non-premultiplied) RGBA pixels, `px` x `px`, supersampled.
+/// Straight (non-premultiplied) RGBA pixels, `px` x `px`. The crest is drawn with nearest-
+/// neighbour cells so it stays pixel-art at every size; at 16 px it fills the tile 1:1.
 pub fn rasterize(px: usize) -> Vec<u8> {
-    rasterize_detail(px, px >= 28)
+    rasterize_detail(px, px >= 40)
 }
 
-/// `detail` adds the ring and the pivot (dropped for the tiny tray icon, where they would turn to mud).
+/// `detail` keeps the margin and rim (dropped for tiny icons, where every pixel counts).
 pub fn rasterize_detail(px: usize, detail: bool) -> Vec<u8> {
-    let ss = if px >= 128 { 3 } else { 4 };
     let mut out = vec![0u8; px * px * 4];
-    for py in 0..px {
-        for pxl in 0..px {
-            let mut acc = [0.0f32; 4];
-            for sy in 0..ss {
-                for sx in 0..ss {
-                    let u = (pxl as f32 + (sx as f32 + 0.5) / ss as f32) / px as f32 * 2.0 - 1.0;
-                    let v = (py as f32 + (sy as f32 + 0.5) / ss as f32) / px as f32 * 2.0 - 1.0;
-                    let s = sample(u, v, detail);
-                    for i in 0..4 {
-                        acc[i] += s[i];
-                    }
+    let cells = if detail { TILE_CELLS } else { N as f32 };
+    let cell_px = (px as f32 / cells).floor().max(1.0);
+    let art = cell_px * N as f32;
+    let off = ((px as f32 - art) / 2.0).floor();
+    let radius = if detail { px as f32 * 0.08 } else { 0.0 };
+    for y in 0..px {
+        for x in 0..px {
+            // rounded-square tile with a 1 px rim
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let (qx, qy) = ((fx - px as f32 / 2.0).abs() - (px as f32 / 2.0 - radius), (fy - px as f32 / 2.0).abs() - (px as f32 / 2.0 - radius));
+            let d = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - radius;
+            if d > 0.0 {
+                continue;
+            }
+            let a = (-d).clamp(0.0, 1.0);
+            let mut col = if detail && d > -1.0 { RIM } else { TILE };
+            let (cx, cy) = (((x as f32 - off) / cell_px).floor(), ((y as f32 - off) / cell_px).floor());
+            if cx >= 0.0 && cy >= 0.0 && (cx as usize) < N && (cy as usize) < N {
+                if let Some(c) = cell(cx as usize, cy as usize) {
+                    col = c;
                 }
             }
-            let n = (ss * ss) as f32;
-            let a = acc[3] / n;
-            let o = (py * px + pxl) * 4;
-            if a > 0.0 {
-                for i in 0..3 {
-                    out[o + i] = ((acc[i] / n / a).clamp(0.0, 1.0) * 255.0).round() as u8;
-                }
-            }
+            let o = (y * px + x) * 4;
+            out[o..o + 3].copy_from_slice(&col);
             out[o + 3] = (a * 255.0).round() as u8;
         }
     }
@@ -238,8 +190,13 @@ mod tests {
         assert!(px[(32 * 64 + 32) * 4 + 3] > 0);
     }
 
-    /// Writes the raw RGBA rasters used to build `crates/app/assets/magellan.ico`:
-    /// `MAGELLAN_LOGO_OUT=<dir> cargo test -p magellan -- --ignored dump_logo`.
+    #[test]
+    fn bitmap_is_square() {
+        assert!(super::BITMAP.iter().all(|r| r.len() == super::N));
+    }
+
+    /// Writes the raw RGBA rasters used to build `crates/app/assets/magellan.ico` and the
+    /// extension icons: `MAGELLAN_LOGO_OUT=<dir> cargo test -p magellan -- --ignored dump_logo`.
     #[test]
     #[ignore]
     fn dump_logo() {

@@ -9,6 +9,7 @@ mod lockui;
 mod logo;
 mod net;
 mod passkeys;
+mod pixel;
 mod platform;
 mod server;
 mod theme;

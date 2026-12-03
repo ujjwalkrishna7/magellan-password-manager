@@ -81,39 +81,42 @@
   host.setAttribute("style", HOST_STYLE);
   const root = host.attachShadow({ mode: "closed" });
 
-  // The Magellan mark (compass-rose star on an ink tile), drawn inline so the page can never block
+  // The Magellan mark (the pixel-art horned vault dial), drawn inline so the page can never block
   // or tamper with a separate image request.
-  const MARK = (() => {
-    const l = 0.8, s = 0.58, i = 0.135;
-    const f = [[0, -l, -i, -i, 1], [0, -l, i, -i, 0], [s, 0, i, -i, 1], [s, 0, i, i, 0], [0, l, i, i, 1], [0, l, -i, i, 0], [-s, 0, -i, i, 1], [-s, 0, -i, -i, 0]];
-    const tris = f.map(([ax, ay, bx, by, lit]) => `<path d="M0 0L${ax} ${ay}L${bx} ${by}Z" fill="${lit ? "#f4d28c" : "#c08e3c"}"/>`).join("");
-    return `<svg viewBox="-1 -1 2 2" width="100%" height="100%" aria-hidden="true"><rect x="-1" y="-1" width="2" height="2" rx=".44" fill="#0f2b31"/>` +
-      `<circle r=".7" fill="none" stroke="#f4d28c" stroke-opacity=".37" stroke-width=".04"/>${tris}<circle r=".105" fill="#0f2b31"/><circle r=".048" fill="#f4d28c"/></svg>`;
-  })();
+  const MARK = '<svg width="100%" height="100%" viewBox="0 0 20 20" shape-rendering="crispEdges" aria-hidden="true"><rect width="20" height="20" fill="#050505"/><rect x=".5" y=".5" width="19" height="19" fill="none" stroke="#4a4a4a" stroke-width="1" vector-effect="non-scaling-stroke"/><g fill="#ffffff"><rect x="3" y="2" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="3" y="3" width="2" height="1"/><rect x="15" y="3" width="2" height="1"/><rect x="4" y="4" width="2" height="1"/><rect x="14" y="4" width="2" height="1"/><rect x="4" y="5" width="3" height="1"/><rect x="13" y="5" width="3" height="1"/></g><g fill="#c4c4c4"><rect x="5" y="6" width="10" height="1"/><rect x="5" y="7" width="2" height="1"/><rect x="13" y="7" width="2" height="1"/><rect x="4" y="8" width="2" height="1"/><rect x="14" y="8" width="2" height="1"/><rect x="4" y="9" width="1" height="1"/><rect x="15" y="9" width="1" height="1"/><rect x="3" y="10" width="2" height="1"/><rect x="15" y="10" width="2" height="1"/><rect x="3" y="11" width="1" height="1"/><rect x="16" y="11" width="1" height="1"/><rect x="3" y="12" width="1" height="1"/><rect x="16" y="12" width="1" height="1"/><rect x="3" y="13" width="2" height="1"/><rect x="15" y="13" width="2" height="1"/><rect x="4" y="14" width="1" height="1"/><rect x="15" y="14" width="1" height="1"/><rect x="4" y="15" width="2" height="1"/><rect x="14" y="15" width="2" height="1"/><rect x="5" y="16" width="2" height="1"/><rect x="13" y="16" width="2" height="1"/><rect x="7" y="17" width="6" height="1"/></g><g fill="#4dff88" class="key"><rect x="9" y="10" width="2" height="1"/><rect x="8" y="11" width="4" height="1"/><rect x="8" y="12" width="4" height="1"/><rect x="9" y="13" width="2" height="1"/><rect x="9" y="14" width="2" height="1"/><rect x="9" y="15" width="2" height="1"/></g></svg>';
 
-  // Same "ink and brass" / "parchment" palettes as the desktop app.
   root.innerHTML = `
     <style>
       :host { all: initial; }
       * { box-sizing: border-box; font-family: Inter, system-ui, "Segoe UI", sans-serif; }
-      .w { --bg: #15232a; --hi: #1d2d35; --border: #34505c; --text: #ece9df; --muted: #98a8ae; --accent: #3fbaa5; --accent-soft: rgba(63,186,165,.16); --brass: #e3b865; --danger: #f2766a; --shadow: rgba(0,0,0,.55); }
+      .w { --bg: #0f0f0f; --hi: #1a1a1a; --border: #454545; --text: #f0f0f0; --muted: #8f8f8f; --faint: #595959; --ink: #f0f0f0; --on-ink: #050505; --venom: #4dff88; --shadow: rgba(0,0,0,.6);
+           --mono: "JetBrains Mono", ui-monospace, Consolas, monospace; }
       @media (prefers-color-scheme: light) {
-        .w { --bg: #fdfcf8; --hi: #eeeadf; --border: #bfb7a2; --text: #172a30; --muted: #566a71; --accent: #14806f; --accent-soft: rgba(20,128,111,.12); --brass: #a8761f; --danger: #c03f2e; --shadow: rgba(23,42,48,.28); }
+        .w { --bg: #f7f7f4; --hi: #e0e0db; --border: #8f8f88; --text: #0d0d0d; --muted: #5a5a55; --faint: #8d8d87; --ink: #0d0d0d; --on-ink: #f7f7f4; --venom: #0a8f3f; --shadow: rgba(0,0,0,.22); }
       }
-      .btn { position: fixed; width: 24px; height: 24px; border-radius: 7px; display: none; cursor: pointer; user-select: none;
-             box-shadow: 0 0 0 1px rgba(244,210,140,.35), 0 3px 10px rgba(0,0,0,.4); transition: transform .1s; }
-      .btn:hover { transform: scale(1.08); }
-      .menu { position: fixed; min-width: 270px; max-width: 340px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
-              box-shadow: 0 12px 34px var(--shadow); padding: 6px; display: none; font-size: 13px; line-height: 1.35; }
-      .head { display: flex; align-items: center; gap: 8px; padding: 4px 8px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-      .head i { width: 16px; height: 16px; display: block; }
-      .item { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
-      .item:hover { background: var(--hi); }
-      .av { width: 28px; height: 28px; flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; background: var(--accent-soft); color: var(--accent); }
+      .btn { position: fixed; width: 24px; height: 24px; display: none; cursor: pointer; user-select: none; image-rendering: pixelated;
+             box-shadow: 0 0 0 1px rgba(255,255,255,.28), 0 3px 10px rgba(0,0,0,.45); transition: transform .14s cubic-bezier(.22,1,.36,1), box-shadow .14s; }
+      .btn svg { display: block; }
+      .btn:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px #4dff88, 0 4px 12px rgba(0,0,0,.5); }
+      .menu { position: fixed; min-width: 270px; max-width: 340px; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+              box-shadow: 0 14px 34px var(--shadow); padding: 6px; display: none; font-size: 13px; line-height: 1.35; animation: drop .2s cubic-bezier(.22,1,.36,1); }
+      @keyframes drop { from { transform: translateY(-4px); } }
+      @media (prefers-reduced-motion: reduce) { .menu, .btn { animation: none; transition: none; } }
+      .head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; margin-bottom: 4px; color: var(--muted);
+              font: 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+              background: repeating-linear-gradient(90deg, var(--border) 0 1px, transparent 1px 4px) left bottom / 100% 1px no-repeat; }
+      .head i { width: 16px; height: 16px; display: block; image-rendering: pixelated; }
+      .head::after { content: ""; margin-left: auto; width: 5px; height: 5px; background: var(--venom); box-shadow: 0 0 5px var(--venom); }
+      .item { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 8px; cursor: pointer;
+              background: linear-gradient(var(--hi), var(--hi)) left / 0% 100% no-repeat; transition: background-size .2s cubic-bezier(.22,1,.36,1); }
+      .item:hover { background-size: 100% 100%; }
+      .item:hover::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: var(--venom); }
+      .av { width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; border: 1px solid var(--border); color: var(--text); }
+      .gen .av { background: var(--ink); color: var(--on-ink); border-color: var(--ink); font-family: var(--mono); }
       .tx { min-width: 0; display: flex; flex-direction: column; }
       .tx b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .tx span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .gen .tx b { color: var(--accent); }
+      .gen .tx b { font: 12px var(--mono); letter-spacing: .02em; }
       .note { padding: 8px 10px; color: var(--muted); font-size: 12.5px; }
     </style>
     <div class="w">

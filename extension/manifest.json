@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Magellan",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Fill logins, 2FA codes and strong passwords from your local Magellan vault. No cloud, no server.",
   "icons": {
     "16": "icons/icon-16.png",

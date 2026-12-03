@@ -5,10 +5,11 @@ use crate::app::*;
 use crate::config::KdfLevel;
 use crate::icons::{self, Icon};
 use crate::logo;
+use crate::pixel;
 use crate::platform;
 use crate::theme::{self, pal};
 use crate::widgets::{self as w, Btn, Tone};
-use eframe::egui::{self, Align2, CornerRadius, Margin, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use eframe::egui::{self, Align2, Color32, Margin, Pos2, Rect, Sense, Stroke, Vec2};
 use magellan_core::vault::peek_header;
 
 pub use crate::widgets::strength_bar;
@@ -17,46 +18,84 @@ fn enter_pressed(ui: &egui::Ui, r: &egui::Response) -> bool {
     r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
-/// Faint nautical-chart backdrop: concentric rings, bearing lines and a few stars.
-fn paint_chart(painter: &egui::Painter, rect: Rect, center: Pos2) {
+/// Tiny lowercase monospace HUD label.
+fn hud_label(painter: &egui::Painter, pos: Pos2, align: Align2, text: &str, color: Color32) {
+    painter.text(pos, align, text, theme::font_mono(10.0), color);
+}
+
+/// The brand panel scene (a dot-matrix render): a drifting noise "dome" behind the crest, a
+/// dotted crosshair through it, a lens that magnifies the field with a chromatic fringe, small
+/// HUD read-outs and a few lens glints. Stepped at 8 fps; frozen with reduced motion or when
+/// the window is unfocused.
+fn paint_backdrop(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, center: Pos2, mark: f32) {
     let p = pal();
-    let line = |a: u8| Stroke::new(1.0, theme::alpha(p.brass, a));
-    for (r, a) in [(64.0, 34), (112.0, 26), (176.0, 20), (260.0, 16), (370.0, 12), (500.0, 9)] {
-        painter.circle_stroke(center, r, line(a));
+    let frame = theme::pixel_frame(ctx, 8.0);
+    let t = frame as f32 / 8.0;
+    let ink = p.text;
+    let faint = p.faint;
+    // dome of noise dots
+    let rad = (mark * 1.4).min(rect.width() * 0.44);
+    let dome = Rect::from_center_size(center, Vec2::splat(rad * 2.0));
+    pixel::noise_field(painter, dome, 6.0, t, ink, |q| {
+        let d = (q - center).length() / rad;
+        let edge = ((1.0 - d) * 4.0).clamp(0.0, 1.0);
+        // keep the crest area quiet
+        let hole = (((q - center).length() - mark * 0.62) / 14.0).clamp(0.0, 1.0);
+        edge * hole * if p.dark { 0.75 } else { 0.9 }
+    });
+    // dotted crosshair through the crest
+    theme::dotted(painter, Pos2::new(rect.left() + 24.0, center.y), Pos2::new(center.x - mark * 0.62, center.y), 4.0, faint);
+    theme::dotted(painter, Pos2::new(center.x + mark * 0.62, center.y), Pos2::new(rect.right() - 24.0, center.y), 4.0, faint);
+    theme::dotted(painter, Pos2::new(center.x, rect.top() + 24.0), Pos2::new(center.x, center.y - mark * 0.62), 4.0, faint);
+    theme::dotted(painter, Pos2::new(center.x, center.y + mark * 0.62), Pos2::new(center.x, (center.y + rad + 10.0).min(rect.bottom())), 4.0, faint);
+    for k in [-2.0f32, -1.0, 1.0, 2.0] {
+        let x = center.x + k * rad * 0.5;
+        painter.line_segment([Pos2::new(x, center.y - 3.0), Pos2::new(x, center.y + 3.0)], Stroke::new(1.0, faint));
     }
-    for k in 0..24 {
-        let a = k as f32 * std::f32::consts::TAU / 24.0;
-        let (r0, r1) = if k % 6 == 0 {
-            (64.0, 560.0)
-        } else if k % 2 == 0 {
-            (112.0, 420.0)
+    // the lens: drifts slowly round the dome, magnifying the field inside it
+    let a = -0.7 + if theme::motion() { (t * 0.05).sin() * 0.5 } else { 0.0 };
+    let lc = center + Vec2::angled(a) * rad * 0.78;
+    let lr = (mark * 0.36).max(26.0);
+    pixel::noise_field(painter, Rect::from_center_size(lc, Vec2::splat(lr * 2.0)), 4.0, t, ink, |q| {
+        let d = (q - lc).length() / lr;
+        if d < 0.92 {
+            0.95
         } else {
-            (176.0, 300.0)
-        };
-        let d = Vec2::new(a.cos(), a.sin());
-        painter.line_segment([center + d * r0, center + d * r1], Stroke::new(1.0, theme::alpha(p.brass, if k % 6 == 0 { 20 } else { 10 })));
+            0.0
+        }
+    });
+    let fringe = if p.dark { 150 } else { 120 };
+    painter.circle_stroke(lc + Vec2::new(-1.5, 0.0), lr, Stroke::new(1.0, theme::alpha(theme::rgb(0xff3b3b), fringe)));
+    painter.circle_stroke(lc + Vec2::new(1.5, 0.0), lr, Stroke::new(1.0, theme::alpha(theme::rgb(0x3bd8ff), fringe)));
+    painter.circle_stroke(lc, lr, Stroke::new(1.0, ink));
+    painter.line_segment([lc + Vec2::new(-5.0, 0.0), lc + Vec2::new(5.0, 0.0)], Stroke::new(1.0, ink));
+    painter.line_segment([lc + Vec2::new(0.0, -5.0), lc + Vec2::new(0.0, 5.0)], Stroke::new(1.0, ink));
+    let leader = lc + Vec2::new(lr * 0.75, -lr * 0.75);
+    painter.line_segment([leader, leader + Vec2::new(14.0, -14.0)], Stroke::new(1.0, faint));
+    hud_label(painter, leader + Vec2::new(18.0, -14.0), Align2::LEFT_CENTER, &format!("x{:.1} zoom", 1.5 + 0.1 * (frame % 5) as f32), p.muted);
+    // read-outs
+    hud_label(painter, Pos2::new(center.x + 8.0, center.y - rad - 2.0), Align2::LEFT_BOTTOM, "lvl 06", p.muted);
+    hud_label(painter, Pos2::new(center.x - rad, center.y - 8.0), Align2::LEFT_BOTTOM, "cell 07", p.muted);
+    hud_label(painter, Pos2::new(center.x + rad, center.y + 8.0), Align2::RIGHT_TOP, &format!("pass {}/2", 1 + (frame / 16) % 2), p.muted);
+    // glints
+    for (i, (dx, dy)) in [(-0.62f32, -0.55f32), (0.5, 0.62), (0.86, -0.18)].into_iter().enumerate() {
+        let gp = center + Vec2::new(dx, dy) * rad;
+        pixel::glint(painter, gp, 9.0, frame / 2 + i as u64 * 3, if p.dark { Color32::WHITE } else { p.text });
     }
-    // tick ring
-    for k in 0..120 {
-        let a = k as f32 * std::f32::consts::TAU / 120.0;
-        let d = Vec2::new(a.cos(), a.sin());
-        let len = if k % 5 == 0 { 7.0 } else { 3.5 };
-        painter.line_segment([center + d * 176.0, center + d * (176.0 + len)], Stroke::new(1.0, theme::alpha(p.brass, 26)));
-    }
-    // little four-point stars
-    let seed = [(0.12, 0.10, 5.0), (0.86, 0.16, 4.0), (0.22, 0.82, 4.5), (0.78, 0.74, 6.0), (0.5, 0.93, 3.5), (0.92, 0.46, 3.5)];
-    for (fx, fy, r) in seed {
-        let c = Pos2::new(rect.left() + rect.width() * fx, rect.top() + rect.height() * fy);
-        let col = theme::alpha(p.brass, 70);
-        painter.line_segment([c - Vec2::new(r, 0.0), c + Vec2::new(r, 0.0)], Stroke::new(1.0, col));
-        painter.line_segment([c - Vec2::new(0.0, r), c + Vec2::new(0.0, r)], Stroke::new(1.0, col));
-        painter.circle_filled(c, 1.2, col);
-    }
+    // one green pixel accent
+    let gx = center + Vec2::new(-rad * 0.95, rad * 0.38);
+    painter.rect_filled(Rect::from_center_size(gx, Vec2::splat(4.0)), 0.0, p.venom);
+    hud_label(painter, gx + Vec2::new(8.0, 0.0), Align2::LEFT_CENTER, "key", p.venom);
+    // panel frame: corner brackets and an ID strip
+    let inner = rect.shrink(14.0);
+    theme::brackets(painter, inner, 12.0, Stroke::new(1.5, p.muted));
+    hud_label(painter, inner.left_top() + Vec2::new(18.0, 8.0), Align2::LEFT_TOP, "MGLN // WARDEN SYSTEM", faint);
+    theme::barcode(painter, Rect::from_min_size(Pos2::new(inner.right() - 70.0, inner.top() + 9.0), Vec2::new(52.0, 9.0)), 0x0a6e11a, faint);
 }
 
 fn feature(ui: &mut egui::Ui, icon: Icon, title: &str, body: &str) {
     ui.horizontal_top(|ui| {
-        w::icon_tile(ui, icon, 34.0, Tone::Brass);
+        w::icon_tile(ui, icon, 34.0, Tone::Neutral);
         ui.add_space(theme::S4);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
@@ -66,27 +105,30 @@ fn feature(ui: &mut egui::Ui, icon: Icon, title: &str, body: &str) {
     });
 }
 
-/// Big clickable option row.
+/// Big clickable option row: chamfered outline; hover wipes a fill in from the left, the corner
+/// brackets close in and the arrow block nudges forward.
 fn choice(ui: &mut egui::Ui, icon: Icon, title: &str, body: &str, primary: bool) -> egui::Response {
     let p = pal();
     let h = 74.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), h), Sense::click());
-    let hov = resp.hovered();
-    let (fill, stroke) = if primary {
-        (if hov { theme::mix(p.surface, p.accent, 0.20) } else { theme::mix(p.surface, p.accent, 0.12) }, Stroke::new(1.0, theme::alpha(p.accent, if hov { 200 } else { 120 })))
-    } else {
-        (if hov { p.surface_hi } else { p.surface }, Stroke::new(1.0, if hov { p.border_strong } else { p.border }))
-    };
-    ui.painter().rect(rect, CornerRadius::same(theme::R_LG), fill, stroke, StrokeKind::Inside);
+    let hov = theme::anim(ui.ctx(), resp.id.with("hov"), resp.hovered(), 0.18);
+    let painter = ui.painter();
+    theme::chamfer_rect(painter, rect, 10.0, p.surface, Stroke::new(1.0, if primary { theme::mix(p.muted, p.text, hov) } else { theme::mix(p.border_strong, p.text, hov) }));
+    if hov > 0.0 {
+        let wipe = Rect::from_min_size(rect.min, Vec2::new(rect.width() * theme::ease_out_cubic(hov), rect.height())).shrink(1.0);
+        theme::chamfer_rect(&painter.with_clip_rect(wipe), rect.shrink(1.0), 9.0, p.surface_hi, Stroke::NONE);
+        theme::brackets(painter, rect.expand(3.0 + 4.0 * (1.0 - hov)), 8.0, Stroke::new(1.5, theme::alpha(p.text, (255.0 * hov) as u8)));
+    }
     let tile = Rect::from_min_size(rect.left_top() + Vec2::new(16.0, (h - 40.0) / 2.0), Vec2::splat(40.0));
-    ui.painter().rect_filled(tile, CornerRadius::same(11), if primary { p.accent } else { p.surface_hi });
-    icons::paint(ui.painter(), Rect::from_center_size(tile.center(), Vec2::splat(20.0)), icon, if primary { p.on_accent } else { p.text });
-    let tx = tile.right() + 14.0;
-    ui.painter().text(Pos2::new(tx, rect.center().y - 9.0), Align2::LEFT_CENTER, title, theme::font_semi(theme::FS_SUB), p.text);
-    ui.painter().text(Pos2::new(tx, rect.center().y + 11.0), Align2::LEFT_CENTER, body, theme::font_body(12.0), p.muted);
-    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(rect.right() - 22.0, rect.center().y), Vec2::splat(14.0)), Icon::ChevronRight, p.faint);
+    w::paint_icon_tile(painter, tile, icon, if primary { Tone::Accent } else { Tone::Neutral });
+    let tx = tile.right() + 14.0 + 3.0 * hov;
+    painter.text(Pos2::new(tx, rect.center().y - 9.0), Align2::LEFT_CENTER, title, theme::font_semi(theme::FS_SUB), p.text);
+    painter.text(Pos2::new(tx, rect.center().y + 11.0), Align2::LEFT_CENTER, body, theme::font_body(12.0), p.muted);
+    let arrow = Rect::from_center_size(Pos2::new(rect.right() - 26.0 + 4.0 * hov, rect.center().y), Vec2::splat(22.0));
+    painter.rect_filled(arrow, 0.0, theme::alpha(p.accent, (255.0 * hov) as u8));
+    icons::paint(painter, Rect::from_center_size(arrow.center(), Vec2::splat(14.0)), Icon::ChevronRight, theme::mix(p.faint, p.on_accent, hov));
     if resp.has_focus() {
-        ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(theme::R_LG + 2), Stroke::new(2.0, theme::alpha(p.accent, 200)), StrokeKind::Outside);
+        theme::brackets(painter, rect.expand(3.0), 8.0, Stroke::new(2.0, p.text));
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -97,12 +139,26 @@ impl App {
         let total_w = root.available_width();
         let brand_w = (total_w * 0.42).clamp(340.0, 480.0);
         let compact = root.available_height() < 640.0;
-        egui::Panel::left("brand").exact_size(brand_w).frame(egui::Frame::new().fill(p.panel).inner_margin(Margin::same(32))).show(root, |ui| {
+        egui::Panel::left("brand").exact_size(brand_w).show_separator_line(false).frame(egui::Frame::new().fill(p.panel).inner_margin(Margin::same(32))).show(root, |ui| {
             let rect = ui.max_rect().expand(32.0);
-            let hero_y = rect.top() + rect.height() * if compact { 0.30 } else { 0.34 };
-            paint_chart(&ui.painter().with_clip_rect(rect), rect, Pos2::new(rect.center().x, hero_y));
-            ui.add_space((hero_y - ui.max_rect().top() - if compact { 52.0 } else { 70.0 }).max(0.0));
-            logo::hero(ui, if compact { 76.0 } else { 104.0 });
+            let mark = if compact { 76.0 } else { 104.0 };
+            let hero_y = rect.top() + rect.height() * if compact { 0.30 } else { 0.32 };
+            paint_backdrop(&ui.painter().with_clip_rect(rect), ui.ctx(), rect, Pos2::new(rect.center().x, hero_y), mark);
+            ui.painter().rect_filled(Rect::from_min_size(Pos2::new(rect.right() - 1.0, rect.top()), Vec2::new(1.0, rect.height())), 0.0, p.border);
+            ui.add_space((hero_y - ui.max_rect().top() - mark / 2.0).max(0.0));
+            let (crest, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), mark), Sense::hover());
+            let sq = Rect::from_center_size(Pos2::new(rect.center().x, crest.center().y), Vec2::splat(mark));
+            ui.painter().rect_filled(sq.expand(6.0), 0.0, theme::rgb(0x050505));
+            theme::brackets(ui.painter(), sq.expand(10.0), 8.0, Stroke::new(1.5, p.text));
+            logo::paint_matrix(ui.painter(), sq, theme::pixel_frame(ui.ctx(), 8.0));
+            ui.add_space(if compact { 16.0 } else { 24.0 });
+            let (wm, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), Sense::hover());
+            let scale = pixel::snap_scale(ui.painter(), if compact { 2.4 } else { 3.0 });
+            let ww = pixel::measure("MAGELLAN", scale).x;
+            let x0 = rect.center().x - ww / 2.0;
+            ui.painter().rect_filled(Rect::from_min_size(Pos2::new(x0 - 8.0, wm.top() - 4.0), Vec2::new(ww + 16.0, 30.0)), 0.0, p.panel);
+            logo::wordmark(ui.painter(), Pos2::new(x0, wm.top() + 7.0 * scale / 2.0), scale, p.text);
+            theme::barcode(ui.painter(), Rect::from_min_size(Pos2::new(x0, wm.top() + 7.0 * scale + 4.0), Vec2::new(ww, 5.0)), 0x0a6e11a, p.faint);
             ui.add_space(if compact { 22.0 } else { 40.0 });
             if !compact || ui.available_height() > 190.0 {
                 ui.scope(|ui| {
@@ -112,14 +168,20 @@ impl App {
                     feature(ui, Icon::Key, "Autofill and passkeys", "Chrome, Edge and Brave over a private local bridge.");
                 });
             }
-            ui.painter().text(Pos2::new(ui.max_rect().left(), ui.max_rect().bottom()), Align2::LEFT_BOTTOM, format!("Version {}", env!("CARGO_PKG_VERSION")), theme::font_body(11.5), p.faint);
+            let ver = format!("V{}", env!("CARGO_PKG_VERSION"));
+            let vs = pixel::snap_scale(ui.painter(), 1.4);
+            pixel::paint(ui.painter(), Pos2::new(ui.max_rect().left(), ui.max_rect().bottom() - pixel::measure(&ver, vs).y), &ver, vs, p.faint);
         });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(p.bg).inner_margin(Margin::symmetric(32, 20))).show(root, |ui| {
+            theme::dot_grid(ui.painter(), ui.clip_rect(), 24.0, theme::alpha(p.border_strong, if p.dark { 60 } else { 100 }));
+            // each screen rises in when it appears
+            let t = theme::ease_out_cubic(theme::appear(ui.ctx(), egui::Id::unique(("lock-screen", self.screen as u8)), 0.3));
+            ui.multiply_opacity(0.1 + 0.9 * t);
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let avail = ui.available_size();
                 let id = ui.scope_id().with(("lock-col", self.screen as u8));
                 let prev: f32 = ui.data(|d| d.get_temp(id)).unwrap_or(avail.y * 0.8);
-                let top = ((avail.y - prev) / 2.0).max(0.0);
+                let top = ((avail.y - prev) / 2.0).max(0.0) + (1.0 - t) * 14.0;
                 ui.add_space(top);
                 let col_w = (avail.x - 8.0).min(404.0);
                 ui.horizontal(|ui| {
@@ -148,7 +210,7 @@ impl App {
         if let Some(t) = &self.task {
             ui.add_space(theme::S4);
             ui.horizontal(|ui| {
-                w::spinner(ui, 18.0, pal().accent, 50);
+                w::spinner(ui, 16.0, pal().venom, 50);
                 ui.label(theme::muted(t.label));
             });
             true
@@ -158,9 +220,15 @@ impl App {
     }
 
     fn screen_header(ui: &mut egui::Ui, over: &str, title: &str, sub: &str) {
-        ui.label(theme::overline(over).color(pal().brass));
+        let t = theme::appear(ui.ctx(), egui::Id::unique(("scr-hdr", title)), 0.5);
+        let seed = title.bytes().fold(11u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64));
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(Vec2::splat(6.0), Sense::hover());
+            ui.painter().rect_filled(r, 0.0, pal().venom);
+            ui.label(theme::overline(over).color(pal().venom));
+        });
         ui.add_space(2.0);
-        ui.label(theme::title(title));
+        ui.label(theme::title(theme::scramble(title, theme::ease_out_cubic(t), seed)));
         if !sub.is_empty() {
             ui.add_space(2.0);
             ui.add(egui::Label::new(theme::muted(sub)).wrap());
@@ -169,7 +237,7 @@ impl App {
     }
 
     fn welcome(&mut self, ui: &mut egui::Ui) {
-        Self::screen_header(ui, "Welcome", "Set sail with Magellan", "Your passwords live in one encrypted file on this PC. Nothing is uploaded, ever.");
+        Self::screen_header(ui, "Welcome", "Meet the warden of your secrets", "Your passwords live in one encrypted file on this PC. Nothing is uploaded, ever.");
         ui.spacing_mut().item_spacing.y = theme::S12;
         if choice(ui, Icon::Plus, "Create a new vault", "Start fresh. Takes about a minute.", true).clicked() {
             self.form.error = None;
@@ -340,7 +408,7 @@ impl App {
                 ui.label(theme::caption(format!("Username  {username}")));
             });
             ui.add_space(2.0);
-            ui.add(egui::Label::new(egui::RichText::new(key.as_str()).family(egui::FontFamily::Monospace).size(15.0).color(p.brass)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(key.as_str()).family(egui::FontFamily::Monospace).size(15.0).color(p.venom)).wrap());
         });
         ui.horizontal(|ui| {
             if Btn::new("Copy Secret Key").icon(Icon::Copy).show(ui).clicked() {

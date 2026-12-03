@@ -1,9 +1,12 @@
-//! Reusable UI components built on the theme: buttons, fields, toggles, chips, banners, modals,
-//! gauges, avatars, empty states. All colours come from `theme::pal()`.
+//! Reusable UI components in the "Warden HUD" language: chamfered buttons with monospace
+//! labels, inverted tags, corner brackets, square toggles, LED meters, dot-matrix readouts.
+//! All colours come from `theme::pal()`; every state change (hover, press, focus, on/off,
+//! selection) is animated through `theme::anim`.
 
 use crate::icons::{self, Icon};
+use crate::pixel;
 use crate::theme::{self, pal};
-use eframe::egui::{self, Align2, Color32, CornerRadius, CursorIcon, Margin, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, CursorIcon, Margin, Pos2, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, Vec2};
 use magellan_core::generator;
 use magellan_core::model::ItemKind;
 
@@ -15,7 +18,7 @@ use magellan_core::model::ItemKind;
 pub enum Tone {
     Neutral,
     Accent,
-    Brass,
+    Venom,
     Ok,
     Warn,
     Danger,
@@ -28,7 +31,7 @@ impl Tone {
         match self {
             Tone::Neutral => (p.muted, p.surface_hi),
             Tone::Accent => (p.accent, p.accent_soft),
-            Tone::Brass => (p.brass, p.brass_soft),
+            Tone::Venom => (p.venom, p.venom_soft),
             Tone::Ok => (p.ok, p.ok_soft),
             Tone::Warn => (p.warn, p.warn_soft),
             Tone::Danger => (p.danger, p.danger_soft),
@@ -43,6 +46,26 @@ pub fn kind_icon(k: ItemKind) -> Icon {
         ItemKind::Identity => Icon::Identity,
         ItemKind::Note => Icon::Note,
     }
+}
+
+/// Animated focus indicator: corner brackets that close in on the control.
+fn focus_ring(ui: &Ui, rect: Rect, id: egui::Id, focused: bool) {
+    let t = theme::anim(ui.ctx(), id.with("focus"), focused, 0.18);
+    if t > 0.0 {
+        let p = pal();
+        let r = rect.expand(2.0 + 5.0 * (1.0 - t));
+        theme::brackets(ui.painter(), r, 6.0, Stroke::new(1.5, theme::alpha(p.text, (255.0 * t) as u8)));
+    }
+}
+
+/// Monospace label galley that keeps its case (chips such as "a-z" vs "A-Z").
+fn mono_label(ui: &Ui, text: &str, size: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
+    ui.painter().layout_job(egui::text::LayoutJob::single_section(text.to_owned(), egui::TextFormat { font_id: theme::font_mono(size), color, extra_letter_spacing: size * 0.1, ..Default::default() }))
+}
+
+/// Upper-case monospace label galley.
+fn micro(ui: &Ui, text: &str, size: f32, color: Color32) -> std::sync::Arc<egui::Galley> {
+    ui.painter().layout_job(theme::micro_job(text, size, color))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -108,85 +131,89 @@ impl<'a> Btn<'a> {
 
     pub fn show(self, ui: &mut Ui) -> Response {
         let p = pal();
-        let h = if self.small { 28.0 } else { 36.0 };
-        let fs = if self.small { 12.5 } else { theme::FS_BODY };
-        let isz = if self.small { 14.0 } else { 16.0 };
-        let pad = if self.small { 10.0 } else { 14.0 };
-        let galley = ui.painter().layout_no_wrap(self.text.to_owned(), theme::font_semi(fs), Color32::WHITE);
-        let mut w = pad * 2.0 + galley.size().x + if self.icon.is_some() { isz + if self.text.is_empty() { 0.0 } else { 7.0 } } else { 0.0 };
-        w = w.max(self.min_w);
+        let h = if self.small { 26.0 } else { 34.0 };
+        let fs = if self.small { 10.5 } else { 11.5 };
+        let isz = if self.small { 13.0 } else { 15.0 };
+        let pad = if self.small { 11.0 } else { 16.0 };
+        let galley = micro(ui, self.text, fs, Color32::WHITE);
+        let gap = if self.text.is_empty() { 0.0 } else { 8.0 };
+        let content_w = galley.size().x + if self.icon.is_some() { isz + gap } else { 0.0 };
+        let mut w = (pad * 2.0 + content_w).max(self.min_w);
         if self.full {
             w = ui.available_width();
         }
         let sense = if self.enabled { Sense::click() } else { Sense::hover() };
         let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), sense);
         if ui.is_rect_visible(rect) {
-            let down = resp.is_pointer_button_down_on() && self.enabled;
-            let hov = resp.hovered() && self.enabled;
-            let (fill, stroke, fg) = match self.kind {
-                BtnKind::Primary => (
-                    if down {
-                        p.accent_lo
-                    } else if hov {
-                        p.accent_hi
-                    } else {
-                        p.accent
-                    },
-                    Stroke::NONE,
-                    p.on_accent,
-                ),
-                BtnKind::Secondary => (
-                    if down {
-                        theme::mix(p.surface_hi, p.text, 0.14)
-                    } else if hov {
-                        theme::mix(p.surface_hi, p.text, 0.07)
-                    } else {
-                        p.surface_hi
-                    },
-                    Stroke::new(1.0, if hov { p.border_strong } else { p.border }),
-                    p.text,
-                ),
-                BtnKind::Ghost => (
-                    if down {
-                        theme::mix(p.surface_hi, p.text, 0.10)
-                    } else if hov {
-                        p.surface_hi
-                    } else {
-                        Color32::TRANSPARENT
-                    },
-                    Stroke::NONE,
-                    if hov { p.text } else { p.muted },
-                ),
-                BtnKind::Danger => (if down || hov { theme::alpha(p.danger, 60) } else { p.danger_soft }, Stroke::new(1.0, theme::alpha(p.danger, if hov { 150 } else { 90 })), p.danger),
-                BtnKind::DangerSolid => (
-                    if down {
-                        theme::mix(p.danger, Color32::BLACK, 0.2)
-                    } else if hov {
-                        theme::mix(p.danger, Color32::WHITE, 0.12)
-                    } else {
-                        p.danger
-                    },
-                    Stroke::NONE,
-                    Color32::from_rgb(0x2a, 0x08, 0x05),
-                ),
-            };
-            let (fill, stroke, fg) =
-                if self.enabled { (fill, stroke, fg) } else { (theme::mix(p.surface_hi, p.bg, 0.35), if self.kind == BtnKind::Ghost { Stroke::NONE } else { Stroke::new(1.0, p.border) }, p.faint) };
-            let fade = |c: Color32| c;
-            ui.painter().rect(rect, CornerRadius::same(theme::R_MD), fade(fill), Stroke::new(stroke.width, fade(stroke.color)), StrokeKind::Inside);
-            let content_w = galley.size().x + if self.icon.is_some() { isz + if self.text.is_empty() { 0.0 } else { 7.0 } } else { 0.0 };
-            let mut x = rect.center().x - content_w / 2.0;
+            let ctx = ui.ctx();
+            let hov = theme::anim(ctx, resp.id.with("hov"), resp.hovered() && self.enabled, 0.16);
+            let down = theme::anim(ctx, resp.id.with("down"), resp.is_pointer_button_down_on() && self.enabled, 0.07);
+            let r = rect.translate(Vec2::new(0.0, down));
+            let cut = if self.small { 5.0 } else { theme::CUT };
+            let painter = ui.painter();
+            let fg;
+            if !self.enabled {
+                if self.kind != BtnKind::Ghost {
+                    let dash = theme::alpha(p.faint, 160);
+                    for (a, b) in [(r.left_top(), r.right_top()), (r.right_top(), r.right_bottom()), (r.right_bottom(), r.left_bottom()), (r.left_bottom(), r.left_top())] {
+                        theme::dotted(painter, a, b, 3.0, dash);
+                    }
+                }
+                fg = p.faint;
+            } else {
+                match self.kind {
+                    BtnKind::Primary => {
+                        // a ghost outline offsets out on hover: the "registration" echo
+                        if hov > 0.0 {
+                            theme::chamfer_rect(
+                                painter,
+                                r.expand(2.0 * hov).translate(Vec2::new(3.0 * hov, 3.0 * hov)),
+                                cut,
+                                Color32::TRANSPARENT,
+                                Stroke::new(1.0, theme::alpha(p.accent, (140.0 * hov) as u8)),
+                            );
+                        }
+                        theme::chamfer_rect(painter, r, cut, theme::mix(p.accent, p.accent_hi, hov), Stroke::NONE);
+                        fg = p.on_accent;
+                    }
+                    BtnKind::Secondary => {
+                        theme::chamfer_rect(painter, r, cut, theme::alpha(p.surface_hi, (255.0 * hov.max(down)) as u8), Stroke::new(1.0, theme::mix(p.border_strong, p.text, hov)));
+                        fg = p.text;
+                    }
+                    BtnKind::Ghost => {
+                        if hov > 0.0 {
+                            painter.rect_filled(r, 0.0, theme::alpha(p.surface_hi, (255.0 * hov) as u8));
+                            let y = r.bottom() - 1.0;
+                            let x0 = r.left() + pad * 0.6;
+                            painter.line_segment([Pos2::new(x0, y), Pos2::new(egui::lerp(x0..=(r.right() - pad * 0.6), hov), y)], Stroke::new(1.0, p.text));
+                        }
+                        fg = theme::mix(p.muted, p.text, hov);
+                    }
+                    BtnKind::Danger => {
+                        theme::chamfer_rect(painter, r, cut, theme::alpha(p.danger, (20.0 + 24.0 * hov) as u8), Stroke::new(1.0, theme::alpha(p.danger, (150.0 + 100.0 * hov) as u8)));
+                        if hov > 0.0 {
+                            let t = (theme::time(ctx) as f32 * 14.0) % 10.0;
+                            theme::hazard(painter, r.shrink(1.0), theme::alpha(p.danger, (40.0 * hov) as u8), 10.0, t);
+                            ctx.request_repaint();
+                        }
+                        fg = p.danger;
+                    }
+                    BtnKind::DangerSolid => {
+                        theme::chamfer_rect(painter, r, cut, theme::mix(p.danger, Color32::WHITE, 0.12 * hov), Stroke::NONE);
+                        fg = Color32::from_rgb(0x0a, 0x0a, 0x0a);
+                    }
+                }
+            }
+            let mut x = r.center().x - content_w / 2.0;
             if let Some(ic) = self.icon {
-                icons::paint(ui.painter(), Rect::from_min_size(Pos2::new(x, rect.center().y - isz / 2.0), Vec2::splat(isz)), ic, fade(fg));
-                x += isz + if self.text.is_empty() { 0.0 } else { 7.0 };
+                icons::paint(painter, Rect::from_min_size(Pos2::new(x, r.center().y - isz / 2.0), Vec2::splat(isz)), ic, fg);
+                x += isz + gap;
             }
             if !self.text.is_empty() {
-                let g = ui.painter().layout_no_wrap(self.text.to_owned(), theme::font_semi(fs), fade(fg));
-                ui.painter().galley(Pos2::new(x, rect.center().y - g.size().y / 2.0), g, fade(fg));
+                let g = micro(ui, self.text, fs, fg);
+                painter.galley(Pos2::new(x, r.center().y - g.size().y / 2.0), g, fg);
             }
-            if resp.has_focus() {
-                ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(theme::R_MD + 2), Stroke::new(2.0, theme::alpha(p.accent, 200)), StrokeKind::Outside);
-            }
+            focus_ring(ui, rect, resp.id, resp.has_focus());
         }
         if self.enabled {
             resp.on_hover_cursor(CursorIcon::PointingHand)
@@ -196,7 +223,7 @@ impl<'a> Btn<'a> {
     }
 }
 
-/// Square icon-only button with hover background. `active` tints the glyph (e.g. a lit favourite).
+/// Square icon-only button. `tint` overrides the glyph colour (e.g. a lit favourite).
 pub fn icon_btn(ui: &mut Ui, icon: Icon, tip: &str) -> Response {
     icon_btn_c(ui, icon, tip, None, 30.0)
 }
@@ -205,16 +232,16 @@ pub fn icon_btn_c(ui: &mut Ui, icon: Icon, tip: &str, tint: Option<Color32>, siz
     let p = pal();
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
     if ui.is_rect_visible(rect) {
-        let down = resp.is_pointer_button_down_on();
-        if down || resp.hovered() {
-            ui.painter().rect_filled(rect, CornerRadius::same(theme::R_SM + 1), if down { theme::mix(p.surface_hi, p.text, 0.12) } else { p.surface_hi });
+        let hov = theme::anim(ui.ctx(), resp.id.with("hov"), resp.hovered(), 0.14);
+        let down = theme::anim(ui.ctx(), resp.id.with("down"), resp.is_pointer_button_down_on(), 0.07);
+        if hov > 0.0 {
+            ui.painter().rect_filled(rect, 0.0, theme::alpha(p.surface_hi, (255.0 * hov) as u8));
+            theme::brackets(ui.painter(), rect, 4.0 * hov, Stroke::new(1.0, theme::alpha(p.text, (220.0 * hov) as u8)));
         }
-        let col = tint.unwrap_or(if resp.hovered() { p.text } else { p.muted });
-        let isz = (size * 0.56).round();
+        let col = tint.unwrap_or(theme::mix(p.muted, p.text, hov));
+        let isz = (size * 0.54).round() * (1.0 - 0.08 * down);
         icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(isz)), icon, col);
-        if resp.has_focus() {
-            ui.painter().rect_stroke(rect.expand(1.0), CornerRadius::same(theme::R_MD), Stroke::new(2.0, theme::alpha(p.accent, 200)), StrokeKind::Outside);
-        }
+        focus_ring(ui, rect, resp.id, resp.has_focus());
     }
     let r = resp.on_hover_cursor(CursorIcon::PointingHand);
     if tip.is_empty() {
@@ -228,17 +255,27 @@ pub fn icon_btn_c(ui: &mut Ui, icon: Icon, tip: &str, tint: Option<Color32>, siz
 // Fields
 // ---------------------------------------------------------------------------------------------
 
+/// Brackets close in while a text field has focus (egui draws the base field and green caret).
+fn field_focus(ui: &Ui, r: &Response) {
+    focus_ring(ui, r.rect, r.id, r.has_focus());
+}
+
 pub fn field(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(Margin::symmetric(12, 9)))
+    let r = ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(Margin::symmetric(12, 9)));
+    field_focus(ui, &r);
+    r
 }
 
 pub fn field_secret(ui: &mut Ui, text: &mut String, hint: &str, show: bool) -> Response {
-    ui.add(egui::TextEdit::singleline(text).password(!show).hint_text(hint).desired_width(f32::INFINITY).margin(Margin::symmetric(12, 9)))
+    let r = ui.add(egui::TextEdit::singleline(text).password(!show).hint_text(hint).desired_width(f32::INFINITY).margin(Margin::symmetric(12, 9)));
+    field_focus(ui, &r);
+    r
 }
 
 /// Password field with an eye toggle inside its right edge.
 pub fn field_password(ui: &mut Ui, text: &mut String, hint: &str, show: &mut bool) -> Response {
     let r = ui.add(egui::TextEdit::singleline(text).password(!*show).hint_text(hint).desired_width(f32::INFINITY).margin(Margin { left: 12, right: 40, top: 9, bottom: 9 }));
+    field_focus(ui, &r);
     let btn = Rect::from_center_size(Pos2::new(r.rect.right() - 20.0, r.rect.center().y), Vec2::splat(28.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(btn));
     if icon_btn(&mut child, if *show { Icon::EyeOff } else { Icon::Eye }, if *show { "Hide" } else { "Show" }).clicked() {
@@ -250,17 +287,18 @@ pub fn field_password(ui: &mut Ui, text: &mut String, hint: &str, show: &mut boo
 pub fn field_search(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
     let right = if text.is_empty() { 12 } else { 34 };
     let r = ui.add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(Margin { left: 34, right, top: 9, bottom: 9 }));
-    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(r.rect.left() + 18.0, r.rect.center().y), Vec2::splat(15.0)), Icon::Search, pal().faint);
+    field_focus(ui, &r);
+    let p = pal();
+    let foc = theme::anim(ui.ctx(), r.id.with("focus"), r.has_focus(), 0.16);
+    icons::paint(ui.painter(), Rect::from_center_size(Pos2::new(r.rect.left() + 18.0, r.rect.center().y), Vec2::splat(15.0)), Icon::Search, theme::mix(p.faint, p.text, foc));
     if !text.is_empty() {
         let btn = Rect::from_center_size(Pos2::new(r.rect.right() - 18.0, r.rect.center().y), Vec2::splat(24.0));
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(btn));
         if icon_btn_c(&mut child, Icon::Close, "Clear", None, 24.0).clicked() {
             text.clear();
-            return {
-                let mut r = r;
-                r.mark_changed();
-                r
-            };
+            let mut r = r;
+            r.mark_changed();
+            return r;
         }
     }
     r
@@ -281,34 +319,30 @@ pub fn labeled_field(ui: &mut Ui, label: &str, text: &mut String, hint: &str) ->
 // Toggle / chips / segmented
 // ---------------------------------------------------------------------------------------------
 
+/// Square switch: the block slides across and the track fills with ink; a green LED marks "on".
 pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     let p = pal();
-    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(38.0, 22.0), Sense::click());
+    let (rect, mut resp) = ui.allocate_exact_size(Vec2::new(40.0, 20.0), Sense::click());
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
     if ui.is_rect_visible(rect) {
-        let (bg, stroke) = if *on { (p.accent, Stroke::NONE) } else { (p.surface_hi, Stroke::new(1.0, if resp.hovered() { p.border_strong } else { p.border })) };
-        ui.painter().rect(rect, CornerRadius::same(11), bg, stroke, StrokeKind::Inside);
-        let kx = if *on { rect.right() - 11.0 } else { rect.left() + 11.0 };
-        ui.painter().circle_filled(
-            Pos2::new(kx, rect.center().y),
-            8.0,
-            if *on {
-                p.on_accent
-            } else if p.dark {
-                theme::mix(p.muted, p.text, 0.3)
-            } else {
-                Color32::WHITE
-            },
-        );
-        if !*on && !p.dark {
-            ui.painter().circle_stroke(Pos2::new(kx, rect.center().y), 8.0, Stroke::new(1.0, p.border_strong));
+        let t = theme::anim(ui.ctx(), resp.id.with("on"), *on, 0.2);
+        let hov = theme::anim(ui.ctx(), resp.id.with("hov"), resp.hovered(), 0.14);
+        let painter = ui.painter();
+        painter.rect(rect, 0.0, theme::mix(p.input, p.accent, t), Stroke::new(1.0, theme::mix(theme::mix(p.border_strong, p.text, hov), p.accent, t)), StrokeKind::Inside);
+        let kx = egui::lerp((rect.left() + 10.0)..=(rect.right() - 10.0), t);
+        let knob = Rect::from_center_size(Pos2::new(kx, rect.center().y), Vec2::splat(12.0));
+        painter.rect_filled(knob, 0.0, theme::mix(theme::mix(p.muted, p.text, hov), p.on_accent, t));
+        if t > 0.0 {
+            painter.rect_filled(
+                Rect::from_center_size(Pos2::new(rect.left() + 9.0, rect.center().y), Vec2::splat(4.0)),
+                0.0,
+                theme::alpha(if p.dark { theme::mix(p.venom, Color32::BLACK, 0.2) } else { p.venom }, (255.0 * t) as u8),
+            );
         }
-        if resp.has_focus() {
-            ui.painter().rect_stroke(rect.expand(2.0), CornerRadius::same(13), Stroke::new(2.0, theme::alpha(p.accent, 200)), StrokeKind::Outside);
-        }
+        focus_ring(ui, rect, resp.id, resp.has_focus());
     }
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
@@ -342,89 +376,115 @@ pub fn pref_toggle(ui: &mut Ui, title: &str, desc: &str, on: &mut bool) -> bool 
     pref_row(ui, title, desc, |ui| toggle(ui, on).changed())
 }
 
+/// Dotted rule.
 pub fn divider(ui: &mut Ui) {
     ui.add_space(theme::S4);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, pal().border);
+    hairline(ui.painter(), rect);
     ui.add_space(theme::S4);
+}
+
+pub fn hairline(painter: &egui::Painter, rect: Rect) {
+    theme::dotted(painter, rect.left_center(), rect.right_center(), 3.0, pal().border_strong);
 }
 
 pub fn chip(ui: &mut Ui, text: &str, selected: bool) -> Response {
     let p = pal();
-    let g = ui.painter().layout_no_wrap(text.to_owned(), theme::font_semi(12.5), Color32::WHITE);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 24.0, 28.0), Sense::click());
-    let (bg, st, fg) = if selected {
-        (p.accent_soft, Stroke::new(1.0, theme::alpha(p.accent, 160)), p.accent)
-    } else {
-        (if resp.hovered() { theme::mix(p.surface_hi, p.text, 0.07) } else { p.surface_hi }, Stroke::new(1.0, p.border), p.muted)
-    };
-    ui.painter().rect(rect, CornerRadius::same(14), bg, st, StrokeKind::Inside);
-    let g = ui.painter().layout_no_wrap(text.to_owned(), theme::font_semi(12.5), fg);
+    let g = mono_label(ui, text, 12.0, Color32::WHITE);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 22.0, 26.0), Sense::click());
+    let sel = theme::anim(ui.ctx(), resp.id.with("sel"), selected, 0.16);
+    let hov = theme::anim(ui.ctx(), resp.id.with("hov"), resp.hovered(), 0.14);
+    let fill = theme::mix(theme::alpha(p.surface_hi, (255.0 * hov) as u8), p.accent, sel);
+    ui.painter().rect(rect, 0.0, fill, Stroke::new(1.0, theme::mix(theme::mix(p.border_strong, p.text, hov), p.accent, sel)), StrokeKind::Inside);
+    let fg = theme::mix(theme::mix(p.muted, p.text, hov), p.on_accent, sel);
+    let g = mono_label(ui, text, 12.0, fg);
     ui.painter().galley(Pos2::new(rect.center().x - g.size().x / 2.0, rect.center().y - g.size().y / 2.0), g, fg);
+    focus_ring(ui, rect, resp.id, resp.has_focus());
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// Segmented control; returns true when the selection changed.
+/// Segmented control with a sliding ink block; returns true when the selection changed.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) -> bool {
     let p = pal();
     let mut changed = false;
-    let font = theme::font_semi(12.5);
-    let widths: Vec<f32> = options.iter().map(|(_, l)| ui.painter().layout_no_wrap((*l).to_owned(), font.clone(), Color32::WHITE).size().x + 28.0).collect();
-    let total: f32 = widths.iter().sum::<f32>() + 6.0;
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(total, 34.0), Sense::hover());
-    ui.painter().rect(rect, CornerRadius::same(10), p.input, Stroke::new(1.0, p.border), StrokeKind::Inside);
-    let mut x = rect.left() + 3.0;
+    let widths: Vec<f32> = options.iter().map(|(_, l)| micro(ui, l, 11.0, Color32::WHITE).size().x + 26.0).collect();
+    let total: f32 = widths.iter().sum::<f32>() + 4.0;
+    let (rect, bg_resp) = ui.allocate_exact_size(Vec2::new(total, 30.0), Sense::hover());
+    ui.painter().rect(rect, 0.0, p.input, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
+    let sel_idx = options.iter().position(|(v, _)| *v == *value).unwrap_or(0);
+    let sel_x: f32 = widths[..sel_idx].iter().sum::<f32>();
+    let tx = theme::anim_to(ui.ctx(), bg_resp.id.with("thumb-x"), sel_x, 0.22);
+    let tw = theme::anim_to(ui.ctx(), bg_resp.id.with("thumb-w"), widths[sel_idx], 0.22);
+    let thumb = Rect::from_min_size(Pos2::new(rect.left() + 2.0 + tx, rect.top() + 2.0), Vec2::new(tw, 26.0));
+    ui.painter().rect_filled(thumb, 0.0, p.accent);
+    let mut x = rect.left() + 2.0;
     for (i, (v, label)) in options.iter().enumerate() {
-        let seg = Rect::from_min_size(Pos2::new(x, rect.top() + 3.0), Vec2::new(widths[i], 28.0));
+        let seg = Rect::from_min_size(Pos2::new(x, rect.top() + 2.0), Vec2::new(widths[i], 26.0));
         let resp = ui.interact(seg, ui.scope_id().with(("seg", i, *label)), Sense::click());
         let sel = *value == *v;
-        if sel {
-            ui.painter().rect(seg, CornerRadius::same(8), p.accent_soft, Stroke::new(1.0, theme::alpha(p.accent, 140)), StrokeKind::Inside);
-        } else if resp.hovered() {
-            ui.painter().rect_filled(seg, CornerRadius::same(8), p.surface_hi);
-        }
-        let col = if sel {
-            p.accent
-        } else if resp.hovered() {
-            p.text
-        } else {
-            p.muted
-        };
-        let g = ui.painter().layout_no_wrap((*label).to_owned(), font.clone(), col);
+        let hov = theme::anim(ui.ctx(), resp.id.with("hov"), resp.hovered() && !sel, 0.14);
+        // ink flips where the sliding block covers the label
+        let cover = ((thumb.right().min(seg.right()) - thumb.left().max(seg.left())) / seg.width()).clamp(0.0, 1.0);
+        let col = theme::mix(theme::mix(p.muted, p.text, hov), p.on_accent, cover);
+        let g = micro(ui, label, 11.0, col);
         ui.painter().galley(Pos2::new(seg.center().x - g.size().x / 2.0, seg.center().y - g.size().y / 2.0), g, col);
         if resp.clicked() && !sel {
             *value = *v;
             changed = true;
         }
+        focus_ring(ui, seg, resp.id, resp.has_focus());
         resp.on_hover_cursor(CursorIcon::PointingHand);
         x += widths[i];
     }
     changed
 }
 
+/// Inverted tag: solid tone block with dark monospace text ("LOGIN", "NEEDS ATTENTION").
+/// Neutral tags are outlined instead.
 pub fn badge(ui: &mut Ui, text: &str, tone: Tone) {
-    let (fg, bg) = tone.colors();
-    let g = ui.painter().layout_no_wrap(text.to_owned(), theme::font_semi(11.0), fg);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(g.size().x + 14.0, 20.0), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(10), bg);
-    ui.painter().galley(Pos2::new(rect.center().x - g.size().x / 2.0, rect.center().y - g.size().y / 2.0), g, fg);
+    let p = pal();
+    let (fg, _) = tone.colors();
+    let probe = micro(ui, text, 9.5, p.bg);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(probe.size().x + 12.0, 18.0), Sense::hover());
+    let (ink, text_col) = if tone == Tone::Neutral {
+        ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
+        (p.text, p.muted)
+    } else {
+        theme::chamfer_rect(ui.painter(), rect, 4.0, fg, Stroke::NONE);
+        (p.bg, p.bg)
+    };
+    let g = micro(ui, text, 9.5, text_col);
+    ui.painter().galley(Pos2::new(rect.center().x - g.size().x / 2.0, rect.center().y - g.size().y / 2.0), g, ink);
 }
 
+/// Status LED with a soft bloom.
 pub fn status_dot(ui: &mut Ui, color: Color32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-    ui.painter().circle_filled(rect.center(), 4.0, color);
+    led(ui.painter(), rect.center(), color);
+}
+
+pub fn led(painter: &egui::Painter, c: Pos2, color: Color32) {
+    theme::glow(painter, Rect::from_center_size(c, Vec2::splat(4.0)), 2, theme::alpha(color, color.a() / 2), 8.0);
+    painter.rect_filled(Rect::from_center_size(c, Vec2::splat(5.0)), 0.0, color);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Cards, headers, banners, empty states
 // ---------------------------------------------------------------------------------------------
 
-/// Full-width card.
+/// Corner brackets that mark a panel.
+pub fn panel_marks(painter: &egui::Painter, rect: Rect) {
+    let p = pal();
+    theme::brackets(painter, rect, 8.0, Stroke::new(1.5, if p.dark { p.muted } else { p.text }));
+}
+
+/// Full-width card with corner brackets.
 pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let r = theme::card().show(ui, |ui| {
         ui.set_width(ui.available_width());
         add(ui)
     });
+    panel_marks(ui.painter(), r.response.rect);
     r.inner
 }
 
@@ -432,57 +492,93 @@ pub fn card_titled<R>(ui: &mut Ui, icon: Option<Icon>, title: &str, add: impl Fn
     card(ui, |ui| {
         ui.horizontal(|ui| {
             if let Some(i) = icon {
-                icons::show(ui, i, 18.0, pal().brass);
+                icons::show(ui, i, 16.0, pal().muted);
             }
-            ui.label(theme::subheading(title));
+            let r = ui.label(theme::subheading(title));
+            // dotted leader to the right edge
+            let y = r.rect.center().y + 1.0;
+            let x0 = r.rect.right() + 10.0;
+            let x1 = ui.max_rect().right();
+            if x1 > x0 + 20.0 {
+                theme::dotted(ui.painter(), Pos2::new(x0, y), Pos2::new(x1, y), 4.0, pal().border_strong);
+            }
         });
         ui.add_space(theme::S4);
         add(ui)
     })
 }
 
-/// Rounded tile with an icon (used in page headers and empty states).
+/// Square icon tile. Accent tiles are solid ink; other tones are outlined.
 pub fn icon_tile(ui: &mut Ui, icon: Icon, size: f32, tone: Tone) {
-    let (fg, bg) = tone.colors();
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same((size * 0.28) as u8), bg);
-    icons::paint(ui.painter(), Rect::from_center_size(rect.center(), Vec2::splat(size * 0.5)), icon, fg);
+    paint_icon_tile(ui.painter(), rect, icon, tone);
 }
 
+pub fn paint_icon_tile(painter: &egui::Painter, rect: Rect, icon: Icon, tone: Tone) {
+    let p = pal();
+    let (fg, bg) = tone.colors();
+    let size = rect.width();
+    if tone == Tone::Accent {
+        theme::chamfer_rect(painter, rect, (size * 0.18).round(), p.accent, Stroke::NONE);
+        icons::paint(painter, Rect::from_center_size(rect.center(), Vec2::splat(size * 0.48)), icon, p.on_accent);
+    } else {
+        painter.rect(rect, 0.0, bg, Stroke::new(1.0, theme::alpha(fg, 150)), StrokeKind::Inside);
+        icons::paint(painter, Rect::from_center_size(rect.center(), Vec2::splat(size * 0.48)), icon, fg);
+    }
+}
+
+/// Page header: a code line with a blinking caret, the title (which decodes out of glyph noise
+/// when the page appears), the description and a tick ruler that draws itself in.
 pub fn page_header(ui: &mut Ui, icon: Icon, title: &str, sub: &str) {
+    let p = pal();
+    let t = theme::appear(ui.ctx(), egui::Id::unique(("hdr", title)), 0.5);
+    let seed = title.bytes().fold(7u64, |a, b| a.wrapping_mul(31).wrapping_add(b as u64));
     ui.horizontal(|ui| {
         icon_tile(ui, icon, 44.0, Tone::Accent);
-        ui.add_space(theme::S4);
+        ui.add_space(theme::S8);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(theme::title(title));
+            let frame = theme::pixel_frame(ui.ctx(), 2.0);
+            let code = format!("MGLN/{:02X} \u{2014} {}{}", (seed % 251) as u8, title.to_uppercase(), if frame.is_multiple_of(2) { " _" } else { "  " });
+            ui.label(RichText::new(code).family(egui::FontFamily::Monospace).size(theme::FS_MICRO).extra_letter_spacing(1.2).color(p.faint));
+            ui.label(theme::title(theme::scramble(title, theme::ease_out_cubic(t), seed)));
             if !sub.is_empty() {
                 ui.add(egui::Label::new(theme::muted(sub)).wrap());
             }
         });
     });
-    ui.add_space(theme::S16);
+    ui.add_space(theme::S8);
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 6.0), Sense::hover());
+    let reveal = Rect::from_min_size(r.min, Vec2::new(r.width() * theme::ease_out_cubic(t), r.height()));
+    theme::ruler(&ui.painter().with_clip_rect(reveal), r, 8.0, p.border_strong);
+    ui.add_space(theme::S12);
 }
 
-/// Tinted full-width message. `actions` is laid out right-aligned.
+/// Outlined full-width message with a solid tone block holding the icon. `actions` is laid out right-aligned.
 pub fn banner(ui: &mut Ui, tone: Tone, icon: Icon, body: impl FnOnce(&mut Ui), actions: impl FnOnce(&mut Ui)) {
-    let (fg, bg) = tone.colors();
-    egui::Frame::new().fill(bg).stroke(Stroke::new(1.0, theme::alpha(fg, 70))).corner_radius(CornerRadius::same(theme::R_MD + 2)).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+    let p = pal();
+    let (fg, _) = tone.colors();
+    let ink = if tone == Tone::Neutral { p.text } else { fg };
+    let r = egui::Frame::new().fill(theme::mix(p.bg, ink, 0.04)).stroke(Stroke::new(1.0, theme::alpha(ink, 150))).inner_margin(Margin { left: 50, right: 12, top: 9, bottom: 9 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::Sides::new().shrink_left().spacing(theme::S12).show(
             ui,
             |ui| {
-                ui.horizontal(|ui| {
-                    icons::show(ui, icon, 18.0, fg);
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 2.0;
-                        body(ui)
-                    });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    body(ui)
                 });
             },
             actions,
         );
     });
+    let rect = r.response.rect;
+    let block = Rect::from_min_size(rect.min, Vec2::new(38.0, rect.height()));
+    ui.painter().rect_filled(block, 0.0, ink);
+    if tone == Tone::Danger || tone == Tone::Warn {
+        theme::hazard(ui.painter(), Rect::from_min_max(Pos2::new(block.left(), block.bottom() - 6.0), block.right_bottom()), Color32::from_black_alpha(90), 6.0, 0.0);
+    }
+    icons::paint(ui.painter(), Rect::from_center_size(block.center() - Vec2::new(0.0, if rect.height() > 40.0 { 2.0 } else { 0.0 }), Vec2::splat(18.0)), icon, p.bg);
 }
 
 pub fn inline_message(ui: &mut Ui, tone: Tone, text: &str) {
@@ -493,22 +589,38 @@ pub fn inline_message(ui: &mut Ui, tone: Tone, text: &str) {
         Tone::Danger => Icon::Warning,
         _ => Icon::Info,
     };
-    egui::Frame::new().fill(bg).corner_radius(CornerRadius::same(theme::R_MD)).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+    let r = egui::Frame::new().fill(bg).stroke(Stroke::new(1.0, theme::alpha(fg, 110))).inner_margin(Margin { left: 14, right: 12, top: 8, bottom: 8 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
-            ui.add_space(0.0);
             icons::show(ui, icon, 16.0, fg);
             ui.add(egui::Label::new(RichText::new(text).color(fg)).wrap());
         });
     });
+    let rr = r.response.rect;
+    ui.painter().rect_filled(Rect::from_min_size(rr.min, Vec2::new(3.0, rr.height())), 0.0, fg);
 }
 
-/// Centered illustration + title + body; `actions` rendered underneath.
+/// Centered dot-matrix "signal" (a drifting noise blob) + title + body; `actions` underneath.
 pub fn empty_state(ui: &mut Ui, icon: Icon, title: &str, body: &str, actions: impl FnOnce(&mut Ui)) {
+    let p = pal();
     ui.vertical_centered(|ui| {
         let w = ui.available_width().min(380.0);
         ui.set_max_width(w);
-        icon_tile(ui, icon, 64.0, Tone::Neutral);
+        let (slot, _) = ui.allocate_exact_size(Vec2::new(w, 104.0), Sense::hover());
+        let frame = theme::pixel_frame(ui.ctx(), 10.0);
+        let t = frame as f32 / 10.0;
+        let c = slot.center();
+        let (rx, ry) = (96.0f32, 46.0f32);
+        pixel::noise_field(ui.painter(), Rect::from_center_size(c, Vec2::new(rx * 2.0, ry * 2.0)), 7.0, t, p.text, |q| {
+            let d = ((q.x - c.x) / rx).powi(2) + ((q.y - c.y) / ry).powi(2);
+            ((1.0 - d) * 2.2).clamp(0.0, 1.0) * if p.dark { 0.7 } else { 0.85 }
+        });
+        let tile = Rect::from_center_size(c, Vec2::splat(44.0));
+        ui.painter().rect_filled(tile, 0.0, p.bg);
+        theme::brackets(ui.painter(), tile, 7.0, Stroke::new(1.5, p.text));
+        icons::paint(ui.painter(), Rect::from_center_size(c, Vec2::splat(22.0)), icon, p.text);
+        theme::dotted(ui.painter(), Pos2::new(c.x - rx - 14.0, c.y), Pos2::new(tile.left() - 6.0, c.y), 4.0, p.faint);
+        theme::dotted(ui.painter(), Pos2::new(tile.right() + 6.0, c.y), Pos2::new(c.x + rx + 14.0, c.y), 4.0, p.faint);
         ui.add_space(theme::S8);
         ui.label(theme::heading(title));
         ui.add(egui::Label::new(theme::muted(body)).halign(egui::Align::Center));
@@ -521,16 +633,33 @@ pub fn empty_state(ui: &mut Ui, icon: Icon, title: &str, body: &str, actions: im
 // Avatars
 // ---------------------------------------------------------------------------------------------
 
+/// Monochrome tile told apart by tone and a small pattern, with the first letter or kind icon.
 pub fn paint_avatar(painter: &egui::Painter, rect: Rect, name: &str, kind: ItemKind) {
-    let (bg, fg) = theme::avatar_colors(name);
+    let p = pal();
+    let (bg, fg, pattern) = theme::avatar_style(name);
     let s = rect.width();
-    painter.rect_filled(rect, CornerRadius::same((s * 0.27) as u8), bg);
+    painter.rect(rect, 0.0, bg, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
+    let mark = theme::alpha(fg, if p.dark { 90 } else { 110 });
+    match pattern {
+        1 => {
+            for i in 0..3 {
+                for j in 0..3 {
+                    painter.rect_filled(Rect::from_min_size(rect.right_top() + Vec2::new(-5.0 - i as f32 * 3.0, 3.0 + j as f32 * 3.0), Vec2::splat(1.0)), 0.0, mark);
+                }
+            }
+        }
+        2 => theme::hazard(painter, Rect::from_min_max(Pos2::new(rect.left() + 1.0, rect.bottom() - 5.0), Pos2::new(rect.right() - 1.0, rect.bottom() - 1.0)), mark, 4.0, 0.0),
+        3 => {
+            painter.rect_filled(Rect::from_min_size(rect.left_top() + Vec2::splat(1.0), Vec2::new((s * 0.3).round(), 2.0)), 0.0, mark);
+        }
+        _ => {}
+    }
     match kind {
         ItemKind::Login => {
             let l = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "?".into());
-            painter.text(rect.center() + Vec2::new(0.0, s * 0.02), Align2::CENTER_CENTER, l, theme::font_semi(s * 0.46), fg);
+            painter.text(rect.center() + Vec2::new(0.0, s * 0.02), Align2::CENTER_CENTER, l, theme::font_semi(s * 0.44), fg);
         }
-        k => icons::paint(painter, Rect::from_center_size(rect.center(), Vec2::splat(s * 0.52)), kind_icon(k), fg),
+        k => icons::paint(painter, Rect::from_center_size(rect.center(), Vec2::splat(s * 0.5)), kind_icon(k), fg),
     }
 }
 
@@ -543,7 +672,7 @@ pub fn avatar(ui: &mut Ui, name: &str, kind: ItemKind, size: f32) {
 // Meters
 // ---------------------------------------------------------------------------------------------
 
-/// Five-segment password strength meter with its label.
+/// LED strength meter (a row of dots that light up smoothly) with its label.
 pub fn strength_bar(ui: &mut Ui, pw: &str) {
     if pw.is_empty() {
         return;
@@ -559,147 +688,176 @@ pub fn strength_bar(ui: &mut Ui, pw: &str) {
         generator::Strength::Excellent => 5,
     };
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(Vec2::new((ui.available_width() - 150.0).max(60.0), 6.0), Sense::hover());
-        let gap = 4.0;
-        let w = (rect.width() - gap * 4.0) / 5.0;
-        for i in 0..5 {
-            let r = Rect::from_min_size(Pos2::new(rect.left() + i as f32 * (w + gap), rect.top()), Vec2::new(w, 6.0));
-            ui.painter().rect_filled(r, CornerRadius::same(3), if i < lit { col } else { pal().surface_hi });
-        }
-        ui.label(RichText::new(format!("{}  \u{b7}  {:.0} bits", s.label(), bits)).size(12.0).color(col));
+        let (rect, resp) = ui.allocate_exact_size(Vec2::new((ui.available_width() - 170.0).max(60.0), 8.0), Sense::hover());
+        led_bar(ui, resp.id, rect, lit as f32 / 5.0, col);
+        ui.label(RichText::new(format!("{}  //  {:.0} BITS", s.label().to_uppercase(), bits)).family(egui::FontFamily::Monospace).size(11.0).color(col));
     });
 }
 
-/// Circular countdown ring with a centred label (TOTP).
+/// A row of square LED cells lit up to `frac` (animated).
+pub fn led_bar(ui: &Ui, id: egui::Id, rect: Rect, frac: f32, col: Color32) {
+    let p = pal();
+    let pitch = 6.0;
+    let n = ((rect.width() + 2.0) / pitch).floor().max(1.0) as usize;
+    let f = theme::anim_to(ui.ctx(), id.with("led"), frac.clamp(0.0, 1.0), 0.35) * n as f32;
+    for i in 0..n {
+        let cell = Rect::from_min_size(Pos2::new(rect.left() + i as f32 * pitch, rect.center().y - 3.0), Vec2::new(4.0, 6.0));
+        let on = (f - i as f32).clamp(0.0, 1.0);
+        ui.painter().rect_filled(cell, 0.0, theme::mix(p.surface_hi, col, on));
+    }
+}
+
+/// Dots along an arc, lit up to `lit` (0..1).
+#[allow(clippy::too_many_arguments)]
+fn arc_dots(painter: &egui::Painter, c: Pos2, r: f32, a0: f32, sweep: f32, n: usize, lit: f32, dot: f32, on: Color32, off: Color32) {
+    for i in 0..n {
+        let f = if n > 1 { i as f32 / (n - 1) as f32 } else { 0.0 };
+        let a = a0 + sweep * f;
+        let pos = c + Vec2::angled(a) * r;
+        let l = (lit * n as f32 - i as f32).clamp(0.0, 1.0);
+        painter.circle_filled(pos, dot, theme::mix(off, on, l));
+    }
+}
+
+/// Dot-matrix readout: unlit LED cells behind lit digits.
+pub fn lcd(ui: &mut Ui, text: &str, scale: f32, color: Color32) {
+    let p = pal();
+    let scale = pixel::snap_scale(ui.painter(), scale);
+    let size = pixel::measure(text, scale);
+    let (rect, _) = ui.allocate_exact_size(size + Vec2::new(0.0, scale), Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    if p.dark {
+        theme::glow(ui.painter(), Rect::from_min_size(rect.min, size), 2, theme::alpha(color, 22), scale * 4.0);
+    }
+    pixel::paint_dots(ui.painter(), rect.min, text, scale, color, Some(theme::alpha(p.text, if p.dark { 18 } else { 22 })));
+}
+
+/// TOTP countdown: a ring of LED dots that drain, with the seconds in blocky pixel digits.
 pub fn ring(ui: &mut Ui, frac: f32, size: f32, color: Color32, label: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let c = rect.center();
-    let r = size / 2.0 - 3.0;
-    let p = ui.painter();
-    p.circle_stroke(c, r, Stroke::new(3.0, pal().surface_hi));
-    let n = 48usize;
-    let a0 = -std::f32::consts::FRAC_PI_2;
-    let sweep = std::f32::consts::TAU * frac.clamp(0.0, 1.0);
-    let pts: Vec<Pos2> = (0..=n)
-        .map(|i| {
-            let a = a0 + sweep * i as f32 / n as f32;
-            c + Vec2::new(a.cos(), a.sin()) * r
-        })
-        .collect();
-    if pts.len() > 1 && sweep > 0.01 {
-        p.add(Shape::line(pts.clone(), Stroke::new(3.0, color)));
-        p.circle_filled(pts[0], 1.5, color);
-        p.circle_filled(pts[pts.len() - 1], 1.5, color);
-    }
-    p.text(c, Align2::CENTER_CENTER, label, theme::font_semi(size * 0.34), color);
+    let p = pal();
+    arc_dots(ui.painter(), c, size / 2.0 - 3.0, -std::f32::consts::FRAC_PI_2, std::f32::consts::TAU * (29.0 / 30.0), 30, frac.clamp(0.0, 1.0), 1.6, color, p.surface_hi);
+    let scale = pixel::snap_scale(ui.painter(), (size / 32.0).max(1.0));
+    let m = pixel::measure(label, scale);
+    pixel::paint(ui.painter(), c - m / 2.0, label, scale, color);
 }
 
-/// Score gauge: 270 degree arc with the number in the middle.
+/// Score gauge: a 270 degree arc of LED dots with the number in blocky pixel digits; the score
+/// counts up when it changes.
 pub fn gauge(ui: &mut Ui, score: u32, size: f32, color: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let c = rect.center();
-    let w = size * 0.085;
-    let r = size / 2.0 - w;
-    let a0 = std::f32::consts::PI * 0.75;
-    let total = std::f32::consts::PI * 1.5;
-    let arc = |frac: f32| -> Vec<Pos2> {
-        let n = 64usize;
-        (0..=n)
-            .map(|i| {
-                let a = a0 + total * frac * i as f32 / n as f32;
-                c + Vec2::new(a.cos(), a.sin()) * r
-            })
-            .collect()
-    };
-    let p = ui.painter();
-    let track = arc(1.0);
-    p.add(Shape::line(track.clone(), Stroke::new(w, pal().surface_hi)));
-    for e in [track[0], track[track.len() - 1]] {
-        p.circle_filled(e, w / 2.0, pal().surface_hi);
-    }
-    let f = (score as f32 / 100.0).clamp(0.0, 1.0);
-    if f > 0.0 {
-        let v = arc(f);
-        p.add(Shape::line(v.clone(), Stroke::new(w, color)));
-        p.circle_filled(v[0], w / 2.0, color);
-        p.circle_filled(v[v.len() - 1], w / 2.0, color);
-    }
-    p.text(c + Vec2::new(0.0, -size * 0.03), Align2::CENTER_CENTER, score.to_string(), theme::font_semi(size * 0.34), pal().text);
-    p.text(c + Vec2::new(0.0, size * 0.20), Align2::CENTER_CENTER, "of 100", theme::font_body(size * 0.1), pal().muted);
+    let p = pal();
+    let f = theme::anim_to(ui.ctx(), resp.id.with("score"), (score as f32 / 100.0).clamp(0.0, 1.0), 0.8);
+    let r = size / 2.0 - 6.0;
+    arc_dots(ui.painter(), c, r, std::f32::consts::PI * 0.75, std::f32::consts::PI * 1.5, 44, f, (size * 0.016).max(1.6), color, p.surface_hi);
+    arc_dots(ui.painter(), c, r - 8.0, std::f32::consts::PI * 0.75, std::f32::consts::PI * 1.5, 30, 1.0, 0.8, p.faint, p.faint);
+    let txt = format!("{:02}", (f * 100.0).round() as u32);
+    let scale = pixel::snap_scale(ui.painter(), (size / 34.0).floor().max(2.0));
+    let m = pixel::measure(&txt, scale);
+    pixel::paint(ui.painter(), c - m / 2.0 - Vec2::new(0.0, size * 0.05), &txt, scale, p.text);
+    let g = micro(ui, "of 100", 9.5, p.muted);
+    ui.painter().galley(Pos2::new(c.x - g.size().x / 2.0, c.y + size * 0.13), g, p.muted);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Modal dialogs
 // ---------------------------------------------------------------------------------------------
 
-/// A centred dialog over a dimmed backdrop. Returns the closure's result.
+/// A centred dialog over a dimmed, scanlined backdrop. It rises and fades in while its corner
+/// brackets close in. Returns the closure's result.
 pub fn modal<R>(ctx: &egui::Context, id: &str, icon: Icon, tone: Tone, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> Option<R> {
     let p = pal();
     let screen = ctx.content_rect();
+    let t = theme::ease_out_cubic(theme::appear(ctx, egui::Id::unique((id, "appear")), 0.24));
     egui::Area::new(egui::Id::unique((id, "dim"))).order(egui::Order::Middle).fixed_pos(screen.min).show(ctx, |ui| {
         let (rect, _) = ui.allocate_exact_size(screen.size(), Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(if p.dark { 150 } else { 90 }));
+        ui.painter().rect_filled(rect, 0.0, Color32::from_black_alpha(((if p.dark { 180.0 } else { 100.0 }) * t) as u8));
+        let mut y = rect.top();
+        while y < rect.bottom() {
+            ui.painter().rect_filled(Rect::from_min_size(Pos2::new(rect.left(), y), Vec2::new(rect.width(), 1.0)), 0.0, Color32::from_black_alpha((36.0 * t) as u8));
+            y += 3.0;
+        }
     });
     let frame = egui::Frame::new()
         .fill(p.surface)
         .stroke(Stroke::new(1.0, p.border_strong))
-        .corner_radius(CornerRadius::same(theme::R_XL))
+        .corner_radius(CornerRadius::ZERO)
         .inner_margin(Margin::same(theme::S24 as i8))
-        .shadow(egui::epaint::Shadow { offset: [0, 14], blur: 40, spread: 0, color: p.shadow });
+        .shadow(egui::epaint::Shadow { offset: [0, 16], blur: 40, spread: 0, color: p.shadow });
     let r = egui::Window::new(title)
         .id(egui::Id::unique((id, "win")))
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+        .anchor(Align2::CENTER_CENTER, [0.0, (1.0 - t) * 16.0])
         .order(egui::Order::Foreground)
         .frame(frame)
         .show(ctx, |ui| {
+            ui.multiply_opacity(t);
             ui.set_width(width);
+            let code = format!("PROMPT // {}", id.to_uppercase());
+            ui.label(RichText::new(code).family(egui::FontFamily::Monospace).size(theme::FS_MICRO).extra_letter_spacing(1.2).color(p.faint));
+            ui.add_space(2.0);
             ui.horizontal(|ui| {
-                icon_tile(ui, icon, 36.0, tone);
+                icon_tile(ui, icon, 34.0, if tone == Tone::Accent || tone == Tone::Neutral { Tone::Accent } else { tone });
                 ui.add_space(theme::S4);
                 ui.label(theme::heading(title));
             });
             ui.add_space(theme::S8);
             body(ui)
         });
+    if let Some(r) = &r {
+        let rect = r.response.rect;
+        theme::brackets(&ctx.layer_painter(r.response.layer_id), rect.expand(4.0 + 10.0 * (1.0 - t)), 12.0, Stroke::new(2.0, theme::alpha(p.text, (255.0 * t) as u8)));
+    }
     r.and_then(|r| r.inner)
 }
 
-/// Toast pill at the bottom centre.
-pub fn toast(ctx: &egui::Context, msg: &str, is_err: bool) {
+/// Toast at the bottom centre: rises in, sinks away before it expires, and shows its remaining
+/// life as a draining row of dots. `age`/`life` are in seconds.
+pub fn toast(ctx: &egui::Context, msg: &str, is_err: bool, age: f32, life: f32) {
     let p = pal();
-    egui::Area::new(egui::Id::unique("toast")).anchor(Align2::CENTER_BOTTOM, [0.0, -24.0]).order(egui::Order::Tooltip).interactable(false).show(ctx, |ui| {
-        let (fg, bg) = if is_err { (p.danger, theme::mix(p.surface, p.danger, 0.18)) } else { (p.ok, theme::mix(p.surface, p.ok, 0.12)) };
-        egui::Frame::new()
-            .fill(bg)
-            .stroke(Stroke::new(1.0, theme::alpha(fg, 120)))
-            .corner_radius(CornerRadius::same(20))
-            .inner_margin(Margin::symmetric(16, 10))
-            .shadow(egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: p.shadow })
+    let (t_in, t_out) = if theme::motion() { ((age / 0.3).clamp(0.0, 1.0), ((life - age) / 0.22).clamp(0.0, 1.0)) } else { (1.0, 1.0) };
+    let rise = theme::ease_out_back(t_in) * theme::ease_out_cubic(t_out);
+    let vis = t_in.min(t_out);
+    egui::Area::new(egui::Id::unique("toast")).anchor(Align2::CENTER_BOTTOM, [0.0, -24.0 + (1.0 - rise) * 40.0]).order(egui::Order::Tooltip).interactable(false).show(ctx, |ui| {
+        ui.multiply_opacity(vis);
+        let fg = if is_err { p.danger } else { p.venom };
+        let r = egui::Frame::new()
+            .fill(p.surface)
+            .stroke(Stroke::new(1.0, p.border_strong))
+            .inner_margin(Margin { left: 44, right: 16, top: 10, bottom: 12 })
+            .shadow(egui::epaint::Shadow { offset: [0, 10], blur: 24, spread: 0, color: p.shadow })
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    icons::show(ui, if is_err { Icon::Warning } else { Icon::Check }, 16.0, fg);
-                    ui.label(RichText::new(msg).color(p.text));
-                });
+                ui.label(RichText::new(msg).color(p.text));
             });
+        let rr = r.response.rect;
+        let block = Rect::from_min_size(rr.min, Vec2::new(32.0, rr.height()));
+        ui.painter().rect_filled(block, 0.0, fg);
+        icons::paint(ui.painter(), Rect::from_center_size(block.center(), Vec2::splat(15.0)), if is_err { Icon::Warning } else { Icon::Check }, p.bg);
+        theme::brackets(ui.painter(), rr, 6.0, Stroke::new(1.5, p.text));
+        let left = (1.0 - age / life).clamp(0.0, 1.0);
+        let n = ((rr.width() - 60.0) / 5.0).max(0.0) as usize;
+        for i in 0..n {
+            let on = (i as f32 / n as f32) < left;
+            ui.painter().rect_filled(
+                Rect::from_min_size(Pos2::new(rr.left() + 44.0 + i as f32 * 5.0, rr.bottom() - 5.0), Vec2::new(3.0, 2.0)),
+                0.0,
+                if on { theme::alpha(p.text, 170) } else { theme::alpha(p.text, 30) },
+            );
+        }
     });
+    if theme::motion() {
+        let busy = t_in < 1.0 || t_out < 1.0;
+        ctx.request_repaint_after(std::time::Duration::from_millis(if busy { 0 } else { 100 }));
+    }
 }
 
-/// Stepped spinner: ten fading dots that advance once every `step_ms`. Unlike egui's own spinner
-/// it schedules a repaint only at that cadence instead of every frame.
-pub fn spinner(ui: &mut Ui, size: f32, color: Color32, step_ms: u64) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    let t = (ui.input(|i| i.time) * 1000.0) as u64;
-    let head = ((t / step_ms.max(1)) % 10) as i32;
-    let c = rect.center();
-    let r = size * 0.36;
-    for k in 0..10i32 {
-        let a = k as f32 / 10.0 * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
-        let age = (head - k).rem_euclid(10) as f32;
-        let alpha = (255.0 * (1.0 - age / 10.0).powf(1.6)).clamp(28.0, 255.0) as u8;
-        ui.painter().circle_filled(c + Vec2::new(a.cos(), a.sin()) * r, size * 0.085 + (1.0 - age / 10.0) * size * 0.03, theme::alpha(color, alpha));
-    }
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(step_ms));
+/// Pixel block spinner (fixed ~12 fps cadence for the pixel look; `_step_ms` is kept for callers).
+pub fn spinner(ui: &mut Ui, size: f32, color: Color32, _step_ms: u64) {
+    pixel::block_spinner(ui, size, color);
 }

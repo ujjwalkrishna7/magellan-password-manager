@@ -1,14 +1,12 @@
 const $ = (id) => document.getElementById(id);
 const send = (m) => new Promise((r) => chrome.runtime.sendMessage(m, (x) => r(x || { t: "error", message: "No response" })));
-const dark = () => !window.matchMedia("(prefers-color-scheme: light)").matches;
 
-// Same tile colours and hash as the desktop app, so a site looks the same in both places.
-const AV_DARK = [["#1d4a46", "#7fe0cd"], ["#4a3a1b", "#f0c777"], ["#2a3f5c", "#8fbaf2"], ["#4d2c34", "#f2a0ae"], ["#35464a", "#b8d3d9"], ["#3d3a1c", "#d9d57a"], ["#4b3022", "#f2b08a"], ["#2f3b55", "#b1b9f2"]];
-const AV_LIGHT = [["#cfe9e3", "#0f6557"], ["#f1e2bd", "#7a5410"], ["#d3e1f3", "#24508a"], ["#f3d6db", "#8a2f43"], ["#dde6e8", "#35545c"], ["#e8e6c3", "#5d5a10"], ["#f2dccd", "#8a4520"], ["#dcdff3", "#3a3f86"]];
-function avatarColors(name) {
+// Same hash, tone and pattern as the desktop app, so a site looks the same in both places.
+function avatarStyle(name) {
   let h = 5381;
   for (const b of new TextEncoder().encode(name)) h = (Math.imul(h, 33) ^ b) >>> 0;
-  return (dark() ? AV_DARK : AV_LIGHT)[h % 8];
+  const tone = [4, 8, 12, 16][h % 4];
+  return { bg: `color-mix(in srgb, var(--text) ${tone}%, var(--surface))`, pattern: Math.floor(h / 4) % 4 };
 }
 
 const ICONS = {
@@ -29,7 +27,10 @@ function setState(text, cls) {
 function empty(box, tone, icon, title, text) {
   const d = document.createElement("div");
   d.className = "empty " + tone;
-  d.innerHTML = svg(icon);
+  const sig = document.createElement("div");
+  sig.className = "sig";
+  sig.innerHTML = svg(icon);
+  d.appendChild(sig);
   const t = document.createElement("div");
   const b = document.createElement("b");
   b.textContent = title;
@@ -75,11 +76,10 @@ function row(it, tab, box) {
   const r = document.createElement("button");
   r.type = "button";
   r.className = "item";
-  const [bg, fg] = avatarColors(it.name);
+  const st = avatarStyle(it.name);
   const av = document.createElement("div");
-  av.className = "av";
-  av.style.background = bg;
-  av.style.color = fg;
+  av.className = "av" + (st.pattern ? " p" + st.pattern : "");
+  av.style.background = st.bg;
   av.textContent = ([...it.name][0] || "?").toUpperCase();
   const t = document.createElement("div");
   t.className = "t";
@@ -90,7 +90,7 @@ function row(it, tab, box) {
   t.append(b, s);
   const go = document.createElement("span");
   go.className = "go";
-  go.textContent = "Fill";
+  go.textContent = "FILL >";
   r.append(av, t, go);
   r.addEventListener("click", async () => {
     const res = await send({ type: "fill", id: it.id, tabId: tab.id });
@@ -106,12 +106,19 @@ function row(it, tab, box) {
 
 // ---- generator
 const LEVELS = [
-  ["Very weak", "--danger"],
-  ["Weak", "--weak"],
-  ["Fair", "--warn"],
-  ["Good", "--accent"],
-  ["Excellent", "--ok"],
+  ["Very weak", "var(--danger)"],
+  ["Weak", "color-mix(in srgb, var(--danger) 50%, var(--warn))"],
+  ["Fair", "var(--warn)"],
+  ["Good", "var(--text)"],
+  ["Excellent", "var(--venom)"],
 ];
+const CELLS = 24;
+const meterEl = document.querySelector(".meter");
+for (let i = 0; i < CELLS; i++) {
+  const c = document.createElement("i");
+  c.style.transitionDelay = `${i * 12}ms`;
+  meterEl.appendChild(c);
+}
 function bitsOf(pw, symbols) {
   let pool = 0;
   if (/[a-z]/.test(pw)) pool += 26;
@@ -123,11 +130,11 @@ function bitsOf(pw, symbols) {
 function paintStrength(pw) {
   const bits = bitsOf(pw, $("sym").checked);
   const lvl = bits < 40 ? 0 : bits < 60 ? 1 : bits < 80 ? 2 : bits < 100 ? 3 : 4;
-  const meter = document.querySelector(".meter");
-  const colour = lvl === 1 ? (dark() ? "#f29a52" : "#c2601a") : `var(${LEVELS[lvl][1]})`;
-  meter.style.setProperty("--meter", colour);
+  const colour = LEVELS[lvl][1];
+  meterEl.style.setProperty("--meter", colour);
   $("strength").style.setProperty("--meter", colour);
-  [...meter.children].forEach((el, i) => el.classList.toggle("on", pw !== "" && i <= lvl));
+  const lit = pw ? Math.round(((lvl + 1) / 5) * CELLS) : 0;
+  [...meterEl.children].forEach((el, i) => el.classList.toggle("on", i < lit));
   $("strength").textContent = pw ? LEVELS[lvl][0] : " ";
   $("bits").textContent = pw ? `${bits} bits` : "";
 }
@@ -146,10 +153,12 @@ $("out").addEventListener("focus", () => $("out").select());
 $("copy").addEventListener("click", async () => {
   await navigator.clipboard.writeText($("out").value);
   $("copy").textContent = "Copied";
-  setTimeout(() => ($("copy").textContent = "Copy"), 1200);
+  $("copy").classList.add("done");
+  setTimeout(() => { $("copy").textContent = "Copy"; $("copy").classList.remove("done"); }, 1200);
   // Best effort: wipe the clipboard after 30 seconds if the popup is still open.
   setTimeout(() => navigator.clipboard.writeText("").catch(() => {}), 30000);
 });
 // The app has already rewritten the extension folder; reloading picks the new files up.
 $("reload").addEventListener("click", () => chrome.runtime.reload());
+$("ver").textContent = `MGLN // EXT v${chrome.runtime.getManifest().version}`;
 init();

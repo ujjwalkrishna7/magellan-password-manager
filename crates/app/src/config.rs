@@ -92,6 +92,8 @@ pub struct Config {
     pub kdf: KdfLevel,
     pub extension_id: String,
     pub theme: ThemeMode,
+    /// Turn off transitions and ambient pixel animations.
+    pub reduce_motion: bool,
     pub browser: BrowserKind,
     /// The user closed the "connect your browser" card on the main screen.
     pub browser_prompt_dismissed: bool,
@@ -120,6 +122,7 @@ impl Default for Config {
             kdf: KdfLevel::Strong,
             extension_id: crate::platform::DEFAULT_EXTENSION_ID.to_string(),
             theme: ThemeMode::System,
+            reduce_motion: false,
             browser: BrowserKind::Chrome,
             browser_prompt_dismissed: false,
             browser_connected: false,

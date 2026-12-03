@@ -7,6 +7,25 @@ vaults and upgrades them; it never silently opens a vault written by a newer for
 The version lives in one place - `[workspace.package]` in `Cargo.toml` - and is stamped into the app,
 the installer and the browser extension by `scripts/bump-version.ps1`.
 
+## [0.3.0]
+
+### Changed
+- **New look: "Warden HUD".** The app and the browser extension are redesigned in a monochrome, dot-matrix
+  style: ink on near-black (or on paper in light mode), square corners and chamfered buttons, small monospace
+  labels, corner brackets, dotted rules, pixel digits, LED meters and a single green accent.
+- **New logo:** a pixel-art vault dial with a green keyhole and two small horns (a nod to the warden the app is
+  named after). The window, tray, installer and extension icons are regenerated from the same 16x16 bitmap.
+- **Lock screen:** a dot-matrix scene with a drifting noise field, a crosshair, a magnifying lens and small HUD
+  read-outs around an LED rendering of the logo.
+- **Motion:** page titles decode in, the selected navigation row wipes in, focus is shown by closing corner
+  brackets, dialogs rise in over a scanlined backdrop, toasts show their remaining time. Ambient animations
+  step at 8-12 fps and pause while the window is unfocused.
+- Site avatars are now monochrome tiles told apart by tone and pattern (the same in the app and the popup).
+
+### Added
+- **Settings > Reduce motion** turns off transitions and the animated pixel effects. The extension popup
+  follows the system's reduced-motion setting.
+
 ## [0.2.1]
 
 ### Added

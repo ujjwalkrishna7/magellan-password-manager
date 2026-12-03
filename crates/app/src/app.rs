@@ -310,6 +310,7 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, cfg: Config, shared: Arc<Shared>) -> Self {
         theme::install(&cc.egui_ctx, cfg.theme);
+        theme::set_reduce_motion(cfg.reduce_motion);
         *shared.repaint.lock().unwrap() = Some(cc.egui_ctx.clone());
         let screen = if cfg.vault_file().exists() { Screen::Unlock } else { Screen::Welcome };
         let mut form = LockForm { username: cfg.username.clone(), remember: platform::can_remember_secret_key(), ..Default::default() };
@@ -928,7 +929,7 @@ impl App {
             if at.elapsed() > Duration::from_secs(4) {
                 self.toast = None;
             } else {
-                crate::widgets::toast(ctx, &msg, err);
+                crate::widgets::toast(ctx, &msg, err, at.elapsed().as_secs_f32(), 4.0);
             }
         }
 
